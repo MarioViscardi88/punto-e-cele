@@ -1,0 +1,8 @@
+{
+  "name": "punto-e-cele",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-01",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "punto-e-cele", "database_id": "4bc627fb-caeb-4b6f-b48d-a31794bc3f98" }
+  ]
+}

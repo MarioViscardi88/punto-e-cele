@@ -12,7 +12,10 @@ Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `icon
 
 ## Metterla online
 
-### 1. Libreria condivisa (Supabase, gratis)
+### 1. Libreria condivisa
+La versione online usa un piccolo server su Cloudflare (Worker + database D1), nella cartella `libreria-cloudflare/`: risponde come Supabase, quindi l'app non cambia. Per rifarlo sul tuo account: `wrangler d1 create punto-e-cele`, metti l'id in `wrangler.jsonc`, poi `wrangler d1 execute punto-e-cele --remote --file schema.sql` e `wrangler deploy`. Per togliere un disegno: Cloudflare → D1 → `punto-e-cele` → tabella `disegni`.
+
+In alternativa puoi usare Supabase (gratis):
 1. Crea un account su [supabase.com](https://supabase.com) e poi un nuovo progetto.
 2. Apri **SQL Editor**, incolla tutto il contenuto di `supabase.sql` e premi **Run**. Così crei la tabella e ci metti dentro il primo disegno, la falce e martello.
 3. Vai in **Project Settings → API**, copia *Project URL* e la chiave *anon public* e incollale in `config.js`.
