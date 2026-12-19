@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Punto e Cele</title>
+<meta name="description" content="Disegni a linea in stile ricamo naif, da ricalcare sul tessuto appoggiato allo schermo dell'iPad.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Punto e Cele">
+<meta name="theme-color" content="#1b1a18">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icona.png">
+<link rel="apple-touch-icon" href="icona.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--lino:#efe8dc;--lino2:#e4dccd;--inchiostro:#1b1a18;--tenue:#6d665c;--rosso:#c8102e;--nero:#111;--bianco:#fbf8f2;--r:16px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--lino);color:var(--inchiostro);font:17px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:999px;min-height:48px;padding:0 22px;font-weight:800;background:var(--inchiostro);color:var(--bianco)}
+button.chiaro{background:transparent;color:var(--inchiostro);box-shadow:inset 0 0 0 2px var(--inchiostro)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--rosso);outline-offset:3px}
+.nascosto{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* home */
+.pagina{max-width:1100px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 60px max(18px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
+h1{font:400 clamp(44px,8vw,72px)/1 "Patrick Hand",cursive;margin:0;letter-spacing:.5px}
+h1 i{font-style:normal;color:var(--rosso)}
+.sotto{color:var(--tenue);margin:6px 0 0}
+#apriChiave{background:none;color:var(--tenue);padding:0 6px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.cerca{margin:26px 0 10px;display:flex;gap:10px;background:var(--bianco);border-radius:999px;padding:8px;box-shadow:0 1px 0 var(--lino2),0 8px 30px -18px #0005}
+.cerca input{flex:1;border:0;background:none;padding:0 16px;font-size:20px;outline:none}
+#mic{width:48px;padding:0;background:var(--lino);color:var(--inchiostro)}
+#mic.ascolta{background:var(--rosso);color:#fff;animation:pulsa 1s infinite alternate}
+@keyframes pulsa{to{transform:scale(1.08)}}
+.chiave{background:var(--bianco);border-radius:var(--r);padding:16px;margin:10px 0;display:grid;gap:10px}
+.chiave input{border:2px solid var(--lino2);border-radius:12px;padding:12px;font-size:16px}
+.chiave p{margin:0;color:var(--tenue);font-size:15px}
+.riga{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+h2{font:400 34px/1.1 "Patrick Hand",cursive;margin:34px 0 12px}
+.griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.tela{background:var(--nero);border-radius:var(--r);aspect-ratio:1;display:grid;place-items:center;padding:14%;position:relative;overflow:hidden;cursor:pointer;border:0;width:100%;min-height:0}
+.tela svg{width:100%;height:100%;overflow:visible}
+.tela svg path{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}
+.scheda{display:grid;gap:6px;text-align:left}
+.scheda b{font-weight:700;font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+.scheda small{color:var(--tenue);font-size:13px;margin-top:-4px}
+.claude{background:var(--rosso);color:#fff;font:400 22px/1.15 "Patrick Hand",cursive;padding:14%;text-align:center}
+.vuoto{color:var(--tenue);margin:6px 0}
+.avviso{background:#fff3cd;border-radius:12px;padding:10px 14px;font-size:15px;margin:10px 0}
+footer{margin-top:50px;color:var(--tenue);font-size:14px}
+footer a{color:inherit}
+
+/* anteprima */
+#anteprima{position:fixed;inset:0;background:var(--lino);overflow:auto;z-index:5}
+#anteprima .pagina{display:grid;gap:18px;max-width:640px}
+#anteprima .tela{cursor:default;padding:10%}
+#anteprima h2{margin:0}
+.interr{display:flex;align-items:center;gap:10px;font-weight:600}
+.interr input{width:24px;height:24px;accent-color:var(--rosso)}
+.stato{font:400 26px "Patrick Hand",cursive;text-align:center;color:#fff}
+
+/* ricalco */
+#ricalco{position:fixed;inset:0;background:#000;z-index:10;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#palco{position:absolute;inset:0}
+#palco svg{position:absolute;left:50%;top:50%;overflow:visible}
+#palco svg path{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}
+.comandi{position:absolute;left:0;right:0;bottom:0;padding:16px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:linear-gradient(transparent,#000c 30%);color:#fff;display:grid;gap:12px;justify-items:center}
+.comandi .riga{justify-content:center}
+.comandi label{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px}
+.comandi input[type=range]{width:min(320px,52vw);accent-color:#fff;height:44px}
+.tondo{width:48px;padding:0;background:#fff2;color:#fff;font-size:24px}
+#ok{background:#fff;color:#000;min-width:150px;font-size:20px}
+.esci{position:absolute;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));background:#fff2;color:#fff}
+.nota{color:#fffa;font-size:13px;text-align:center;max-width:520px;margin:0}
+#blocco{position:absolute;inset:0;z-index:2;touch-action:none}
+#fatto{position:absolute;z-index:3;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));min-height:0;padding:10px 16px;background:#ffffff14;color:#fff9;font-size:14px;font-weight:600;overflow:hidden;touch-action:none}
+#fatto span{position:relative}
+#fatto::before{content:"";position:absolute;inset:0;background:var(--rosso);transform:scaleX(0);transform-origin:left}
+#fatto.carica::before{transition:transform 3s linear;transform:scaleX(1)}
+</style>
+</head>
+<body>
+
+<main class="pagina" id="home">
+  <header>
+    <div>
+      <h1>Punto <i>e</i> Cele</h1>
+      <p class="sotto">Scegli un soggetto, appoggia il tessuto sullo schermo e ricalca.</p>
+    </div>
+    <button id="apriChiave" type="button">Chiave Claude</button>
+  </header>
+
+  <form class="cerca" id="formCerca" role="search">
+    <input id="soggetto" type="search" placeholder="Cosa vuoi ricamare? es. gatto, bicicletta" autocomplete="off" aria-label="Soggetto da disegnare">
+    <button id="mic" type="button" class="nascosto" aria-label="Dillo a voce">🎙</button>
+    <button type="submit">Cerca</button>
+  </form>
+
+  <div class="chiave nascosto" id="pannelloChiave">
+    <p>Facoltativa. Con una chiave API di Claude l'app può disegnare qualunque soggetto, non solo quelli già pronti. La chiave resta solo su questo dispositivo. Si crea su console.anthropic.com e ha un costo a consumo (pochi centesimi a disegno).</p>
+    <input id="chiave" type="password" placeholder="sk-ant-..." autocomplete="off" aria-label="Chiave API Claude">
+    <div class="riga"><button type="button" id="salvaChiave">Salva</button><button type="button" class="chiaro" id="togliChiave">Togli chiave</button></div>
+  </div>
+
+  <section id="risultati" class="nascosto">
+    <h2 id="titoloRisultati">Risultati</h2>
+    <div class="griglia" id="grigliaRisultati"></div>
+    <p class="vuoto nascosto" id="nienteRisultati"></p>
+  </section>
+
+  <section>
+    <h2>I disegni fatti</h2>
+    <div class="avviso nascosto" id="avvisoLocale">La libreria condivisa non è ancora collegata: per ora i disegni restano su questo dispositivo.</div>
+    <div class="griglia" id="grigliaLibreria"></div>
+    <p class="vuoto nascosto" id="libreriaVuota">Ancora nessun disegno. Cerca un soggetto qui sopra.</p>
+  </section>
+
+  <footer>Open source · disegni pronti da <a href="https://lucide.dev" rel="noopener">Lucide</a> (licenza ISC) · <a href="https://github.com/" id="linkCodice" rel="noopener">codice</a></footer>
+</main>
+
+<section id="anteprima" class="nascosto" aria-label="Anteprima">
+  <div class="pagina">
+    <div class="riga"><button type="button" class="chiaro" id="indietro">← Indietro</button></div>
+    <h2 id="titoloAnteprima"></h2>
+    <div class="tela" id="telaAnteprima"></div>
+    <label class="interr" id="rigaDecorini"><input type="checkbox" id="decorini"> Aggiungi decorini intorno (stellina, puntini)</label>
+    <div class="riga"><button type="button" id="vaiRicalca">Ricalca</button><button type="button" class="chiaro nascosto" id="rifai">Rifallo</button></div>
+  </div>
+</section>
+
+<section id="ricalco" class="nascosto" aria-label="Ricalco">
+  <div id="palco"></div>
+  <button type="button" class="esci" id="annulla">← Esci</button>
+  <div class="comandi" id="comandi">
+    <div class="riga">
+      <button type="button" class="tondo" id="meno" aria-label="Rimpicciolisci">−</button>
+      <label>Grandezza <input type="range" id="grandezza" min="15" max="250" value="70"></label>
+      <button type="button" class="tondo" id="piu" aria-label="Ingrandisci">+</button>
+    </div>
+    <div class="riga"><label>Linea <input type="range" id="spessore" min="1" max="12" value="4"></label></div>
+    <button type="button" id="ok">OK</button>
+    <p class="nota">Trascina col dito per spostare il disegno. Con OK lo schermo smette di rispondere al tocco: appoggia il tessuto e ricalca. Per uscire tieni premuto «Fatto» in alto a destra per 3 secondi.</p>
+  </div>
+  <div id="blocco" class="nascosto"></div>
+  <button type="button" id="fatto" class="nascosto"><span>Fatto · tieni premuto</span></button>
+</section>
+
+<script src="config.js"></script>
+<script src="icone.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+# Punto e Cele
+
+Web app open source per il ricamo: scegli un soggetto, l'app lo mostra come disegno a linea in stile naif, lo metti bianco su nero sullo schermo dell'iPad, appoggi il tessuto e lo ricalchi.
+
+- **Cerca o detta** un soggetto (es. «gatto», «barca a vela», «falce e martello»).
+- **Oltre 2.000 disegni pronti**, gratis e senza account (da [Lucide](https://lucide.dev), licenza ISC), resi con un tratto a mano libera. Puoi aggiungere i decorini intorno: stellina, asterisco, puntini.
+- **Disegni su misura con Claude (facoltativo):** chi ha una chiave API di Claude può farsi disegnare qualunque soggetto. La chiave resta nel browser di chi la usa.
+- **Ricalca:** schermo nero e linea bianca. Regoli la grandezza e lo spessore della linea, e trascini il disegno dove vuoi. Con **OK** lo schermo smette di rispondere al tocco. Per uscire tieni premuto **Fatto** per 3 secondi.
+- **Libreria condivisa:** ogni disegno ricalcato finisce nella libreria comune, con il più recente in alto.
+
+Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `icone.js`, `config.js`.
+
+## Metterla online
+
+### 1. Libreria condivisa (Supabase, gratis)
+1. Crea un account su [supabase.com](https://supabase.com) e poi un nuovo progetto.
+2. Apri **SQL Editor**, incolla tutto il contenuto di `supabase.sql` e premi **Run**. Così crei la tabella e ci metti dentro il primo disegno, la falce e martello.
+3. Vai in **Project Settings → API**, copia *Project URL* e la chiave *anon public* e incollale in `config.js`.
+
+Se `config.js` resta vuoto l'app funziona lo stesso, ma ogni dispositivo tiene solo i suoi disegni.
+
+Dall'app i disegni si possono vedere e aggiungere, ma non cancellare. Per toglierne uno vai in Supabase → Table Editor → `disegni`.
+
+### 2. Codice pubblico su GitHub
+1. Crea un repository pubblico su [github.com/new](https://github.com/new) e chiamalo `punto-e-cele`.
+2. Carica tutti i file di questa cartella con «uploading an existing file», oppure da terminale:
+   ```
+   git init && git add . && git commit -m "Punto e Cele"
+   git branch -M main
+   git remote add origin https://github.com/TUO-UTENTE/punto-e-cele.git
+   git push -u origin main
+   ```
+3. Se vuoi che in fondo all'app compaia il link al codice, aggiungi `codice: "https://github.com/TUO-UTENTE/punto-e-cele"` in `config.js`.
+
+### 3. Sito su Netlify
+1. Su [app.netlify.com](https://app.netlify.com) scegli **Add new site → Import an existing project → GitHub** e seleziona `punto-e-cele`.
+2. Lascia vuoti *Build command* e *Publish directory* e premi **Deploy**.
+3. In **Site configuration → Change site name** scrivi `punto-e-cele`: l'indirizzo diventa `punto-e-cele.netlify.app`.
+
+Da quel momento, ogni modifica caricata su GitHub va online da sola.
+
+## Sull'iPad
+- Apri il sito in Safari e scegli **Condividi → Aggiungi alla schermata Home**: così l'app si apre a tutto schermo.
+- Quando ricalchi, alza la luminosità al massimo.
+- Per bloccare davvero anche i gesti di sistema (barra in basso, Centro di Controllo) attiva **Impostazioni → Accessibilità → Accesso guidato**. Poi, nell'app, premi tre volte il tasto laterale.
+
+## Licenza
+Codice MIT (vedi `LICENSE`). Disegni pronti © Lucide Contributors, licenza ISC (vedi `LICENSE-LUCIDE`).

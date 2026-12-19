@@ -1,0 +1,11 @@
+{
+  "name": "Punto e Cele",
+  "short_name": "Punto e Cele",
+  "description": "Disegni a linea in stile ricamo naif da ricalcare sul tessuto appoggiato allo schermo.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#efe8dc",
+  "theme_color": "#1b1a18",
+  "icons": [{ "src": "icona.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}
