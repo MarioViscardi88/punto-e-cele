@@ -193,17 +193,18 @@ async function mostraLibreria() {
   try { libreria = await caricaLibreria(); }
   catch (e) { $("libreriaVuota").textContent = "Non riesco a caricare la libreria condivisa. Riprova tra poco."; $("libreriaVuota").classList.remove("nascosto"); return; }
   const g = $("grigliaLibreria");
-  g.replaceChildren(...libreria.map(d => scheda(d, quando(d.creato), () => apriAnteprima({ ...d, giaInLibreria: true }))));
+  g.replaceChildren(...libreria.map(d => scheda(d, quando(d.creato), () => apriRicalco({ ...d, giaInLibreria: true }))));
   $("libreriaVuota").textContent = "Ancora nessun disegno. Cerca un soggetto qui sopra.";
   $("libreriaVuota").classList.toggle("nascosto", libreria.length > 0);
 }
 
 /* ---------- disegni nuovi: li fa Gemini attraverso il server della libreria ---------- */
 const DISEGNATORE = (CFG.disegnatore || (CFG.supabaseUrl || "").replace(/\/$/, "") + "/disegna");
-async function disegnaNuovo(soggetto) {
+async function disegnaNuovo(soggetto, modifica = "", precedente = null) {
   let r;
   try {
-    r = await fetch(DISEGNATORE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ soggetto }) });
+    const corpo = { soggetto, modifica, precedente: precedente && { vb: precedente.vb, tratti: precedente.tratti } };
+    r = await fetch(DISEGNATORE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
   } catch { throw new Error("Non riesco a collegarmi. Controlla la connessione e riprova."); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.errore || "Il disegno non è venuto. Riprova.");
@@ -221,7 +222,7 @@ function mostraRisultati(q) {
   $("risultati").classList.remove("nascosto");
   $("titoloRisultati").textContent = ris.length ? `Disegni per «${q}»` : `«${q}»`;
   const g = $("grigliaRisultati");
-  const schede = ris.map(d => scheda(d, d.fonte === "lucide" ? "disegno pronto" : "", () => apriAnteprima(d)));
+  const schede = ris.map(d => scheda(d, d.fonte === "lucide" ? "disegno pronto" : "", () => apriRicalco(d)));
   const w = document.createElement("div"); w.className = "scheda";
   const b = document.createElement("button"); b.type = "button"; b.className = "tela nuovo";
   b.textContent = `Disegnalo nuovo: «${q}»`;
@@ -229,72 +230,98 @@ function mostraRisultati(q) {
   w.append(b); schede.unshift(w);
   g.replaceChildren(...schede);
   $("nienteRisultati").classList.add("nascosto");
+  $("proposta").classList.add("nascosto");
   $("risultati").scrollIntoView({ behavior: "smooth", block: "start" });
 }
-// se c'è un disegno pronto lo mostra (con «Disegnalo nuovo»), altrimenti lo fa disegnare subito
-function vai(q) { if (cerca(q).some(d => d.forza >= FORTE)) mostraRisultati(q); else generaEApri(q); }
+// soggetto che non c'è nella galleria: chiede «Lo disegno io?» e aspetta l'OK
+let daDisegnare = "";
+function proponi(q) {
+  daDisegnare = q;
+  $("risultati").classList.remove("nascosto");
+  $("titoloRisultati").textContent = `«${q}»`;
+  $("grigliaRisultati").replaceChildren();
+  $("nienteRisultati").classList.add("nascosto");
+  $("proposta").classList.remove("nascosto");
+  $("risultati").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("okDisegna").addEventListener("click", () => daDisegnare && generaEApri(daDisegnare));
+function vai(q) { if (cerca(q).some(d => d.forza >= FORTE)) mostraRisultati(q); else proponi(q); }
 $("formCerca").addEventListener("submit", e => { e.preventDefault(); const q = $("soggetto").value.trim(); if (q) { $("soggetto").blur(); vai(q); } });
 
-// voce
+// voce: detta nel campo e poi esegue «poi»
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (SR) {
-  const mic = $("mic"); mic.classList.remove("nascosto");
+function dettatura(mic, campo, poi) {
+  if (!SR) return;
+  mic.classList.remove("nascosto");
   let rec = null;
   mic.addEventListener("click", () => {
     if (rec) { rec.stop(); return; }
     rec = new SR(); rec.lang = "it-IT"; rec.interimResults = true;
     mic.classList.add("ascolta");
-    rec.onresult = e => { $("soggetto").value = [...e.results].map(r => r[0].transcript).join(" "); if (e.results[e.results.length - 1].isFinal) rec.stop(); };
-    rec.onend = () => { mic.classList.remove("ascolta"); rec = null; const q = $("soggetto").value.trim(); if (q) vai(q); };
+    rec.onresult = e => { campo.value = [...e.results].map(r => r[0].transcript).join(" "); if (e.results[e.results.length - 1].isFinal) rec.stop(); };
+    rec.onend = () => { mic.classList.remove("ascolta"); rec = null; const q = campo.value.trim(); if (q) poi(q); };
     rec.onerror = () => { mic.classList.remove("ascolta"); };
     try { rec.start(); } catch { mic.classList.remove("ascolta"); rec = null; }
   });
 }
+dettatura($("mic"), $("soggetto"), vai);
 
-/* ---------- anteprima ---------- */
-let corrente = null, base = null;
-function disegnaAnteprima() {
-  const d = $("decorini").checked && base.fonte === "lucide" ? conDecorini(base) : base;
-  corrente = d;
-  $("telaAnteprima").replaceChildren(svgDi(d, { linea: 3 }));
-}
+/* ---------- anteprima dei disegni nuovi: si ricalcano o si chiedono modifiche ---------- */
+let corrente = null, base = null, lavoro = false;
 function apriAnteprima(d) {
-  base = d;
+  base = corrente = d;
   $("titoloAnteprima").textContent = d.titolo;
-  $("decorini").checked = false;
-  $("rigaDecorini").classList.toggle("nascosto", d.fonte !== "lucide" || !!d.giaInLibreria);
-  $("rifai").classList.toggle("nascosto", !["claude", "gemini"].includes(d.fonte) || !!d.giaInLibreria || !d.soggetto);
+  $("telaAnteprima").replaceChildren(svgDi(d, { linea: 3 }));
   $("vaiRicalca").disabled = false;
-  disegnaAnteprima();
+  $("modifica").value = "";
   $("anteprima").classList.remove("nascosto");
   $("anteprima").scrollTop = 0;
 }
-async function generaEApri(q) {
-  base = null;
-  $("titoloAnteprima").textContent = q;
-  $("rigaDecorini").classList.add("nascosto"); $("rifai").classList.add("nascosto");
+async function generaEApri(q, modifica = "", precedente = null) {
+  if (lavoro) return;
+  lavoro = true;
+  const prima = base;
+  base = corrente = null;
+  if (!precedente) $("titoloAnteprima").textContent = q;
   $("vaiRicalca").disabled = true;
-  const st = document.createElement("div"); st.className = "stato"; st.textContent = "Sto disegnando… ci vuole una ventina di secondi";
+  const st = document.createElement("div"); st.className = "stato";
+  st.textContent = modifica ? "Lo sto cambiando… ci vuole una ventina di secondi" : "Sto disegnando… ci vuole una ventina di secondi";
   $("telaAnteprima").replaceChildren(st);
   $("anteprima").classList.remove("nascosto");
-  try { apriAnteprima(await disegnaNuovo(q)); }
-  catch (e) { st.textContent = e.message || "Qualcosa è andato storto. Riprova."; }
+  $("anteprima").scrollTop = 0;
+  try { apriAnteprima({ ...(await disegnaNuovo(q, modifica, precedente)), soggetto: q }); }
+  catch (e) {
+    st.textContent = e.message || "Qualcosa è andato storto. Riprova.";
+    if (prima) { base = corrente = prima; $("vaiRicalca").disabled = false; setTimeout(() => { if (base === prima) apriAnteprima(prima); }, 2500); }
+  }
+  finally { lavoro = false; }
 }
-$("decorini").addEventListener("change", disegnaAnteprima);
+function chiediModifica(richiesta) {
+  richiesta = richiesta.trim();
+  if (!richiesta || !base) return;
+  $("modifica").blur();
+  generaEApri(base.soggetto || base.titolo, richiesta, base);
+}
+$("formModifica").addEventListener("submit", e => { e.preventDefault(); chiediModifica($("modifica").value); });
+document.querySelectorAll("#suggerimenti button").forEach(b => b.addEventListener("click", () => chiediModifica(b.dataset.m)));
+dettatura($("micModifica"), $("modifica"), chiediModifica);
 $("indietro").addEventListener("click", () => $("anteprima").classList.add("nascosto"));
-$("rifai").addEventListener("click", () => base && generaEApri(base.soggetto));
 $("vaiRicalca").addEventListener("click", () => corrente && apriRicalco(corrente));
+$("telaAnteprima").addEventListener("click", () => corrente && apriRicalco(corrente));
 
 /* ---------- ricalco ---------- */
-let svgR = null, pos = { x: 0, y: 0 }, bloccato = false, wake = null;
+let svgR = null, pos = { x: 0, y: 0 }, scala = 0.7, bloccato = false, wake = null;
+const limita = v => Math.min(2.5, Math.max(0.15, v));
 function aggiornaR() {
-  const lato = Math.min(innerWidth, innerHeight) * $("grandezza").value / 100;
+  const lato = Math.min(innerWidth, innerHeight) * scala;
   svgR.style.width = svgR.style.height = lato + "px";
   svgR.style.transform = `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))`;
   svgR.querySelectorAll("path").forEach(p => p.style.strokeWidth = $("spessore").value + "px");
 }
 function apriRicalco(d) {
-  pos = { x: 0, y: 0 };
+  if (d !== corrente) base = d;
+  corrente = d;
+  pos = { x: 0, y: 0 }; scala = 0.7;
   svgR = svgDi(d, { linea: +$("spessore").value });
   $("palco").replaceChildren(svgR);
   $("ricalco").classList.remove("nascosto");
@@ -302,20 +329,51 @@ function apriRicalco(d) {
   $("blocco").classList.add("nascosto"); $("fatto").classList.add("nascosto");
   aggiornaR();
 }
-["grandezza", "spessore"].forEach(id => $(id).addEventListener("input", aggiornaR));
-$("piu").addEventListener("click", () => { $("grandezza").value = +$("grandezza").value + 10; aggiornaR(); });
-$("meno").addEventListener("click", () => { $("grandezza").value = +$("grandezza").value - 10; aggiornaR(); });
+$("spessore").addEventListener("input", aggiornaR);
 addEventListener("resize", () => svgR && aggiornaR());
 
-// trascina per spostare (prima di OK)
-let trasc = null;
-$("palco").addEventListener("pointerdown", e => { if (bloccato) return; trasc = { x: e.clientX - pos.x, y: e.clientY - pos.y }; $("palco").setPointerCapture(e.pointerId); });
-$("palco").addEventListener("pointermove", e => { if (!trasc || bloccato) return; pos = { x: e.clientX - trasc.x, y: e.clientY - trasc.y }; aggiornaR(); });
-$("palco").addEventListener("pointerup", () => trasc = null);
-$("palco").addEventListener("pointercancel", () => trasc = null);
+// dita sullo schermo: uno sposta (solo prima di OK), due pizzicano per la grandezza (anche dopo OK).
+// Dopo OK il pizzico vale solo se le due dita toccano quasi insieme: così il palmo appoggiato
+// mentre si ricalca non cambia la grandezza.
+const R = $("ricalco"), dita = new Map();
+let gesto = null;
+function nuovoGesto() {
+  const p = [...dita.values()];
+  if (p.length === 1 && !bloccato) return { n: 1, x: p[0].x, y: p[0].y, pos: { ...pos } };
+  if (p.length === 2 && (!bloccato || Math.abs(p[0].t - p[1].t) < 350)) {
+    const [a, b] = p;
+    return { n: 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, pos: { ...pos }, scala };
+  }
+  return null;
+}
+R.addEventListener("pointerdown", e => {
+  if (e.target.closest("button, input, label")) return;
+  dita.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+  try { R.setPointerCapture(e.pointerId); } catch {}
+  gesto = nuovoGesto();
+});
+R.addEventListener("pointermove", e => {
+  const q = dita.get(e.pointerId);
+  if (!q) return;
+  q.x = e.clientX; q.y = e.clientY;
+  const p = [...dita.values()];
+  if (!gesto || p.length !== gesto.n) return;
+  if (gesto.n === 1) pos = { x: gesto.pos.x + p[0].x - gesto.x, y: gesto.pos.y + p[0].y - gesto.y };
+  else {
+    const [a, b] = p;
+    scala = limita(gesto.scala * Math.hypot(a.x - b.x, a.y - b.y) / gesto.d);
+    pos = { x: gesto.pos.x + (a.x + b.x) / 2 - gesto.cx, y: gesto.pos.y + (a.y + b.y) / 2 - gesto.cy };
+  }
+  aggiornaR();
+});
+const staccaDito = e => { if (!dita.delete(e.pointerId)) return; gesto = bloccato ? null : nuovoGesto(); };
+["pointerup", "pointercancel"].forEach(ev => R.addEventListener(ev, staccaDito));
+// sul Mac: pizzico del trackpad o rotella per provare la grandezza
+R.addEventListener("wheel", e => { if (bloccato || !svgR) return; e.preventDefault(); scala = limita(scala * Math.exp(-e.deltaY * 0.002)); aggiornaR(); }, { passive: false });
 
 function chiudiRicalco() {
   sblocca();
+  dita.clear(); gesto = null;
   $("ricalco").classList.add("nascosto");
 }
 $("annulla").addEventListener("click", chiudiRicalco);
@@ -351,7 +409,7 @@ fatto.addEventListener("pointerdown", e => {
     const d = corrente;
     chiudiRicalco();
     $("anteprima").classList.add("nascosto");
-    if (d && !base?.giaInLibreria) { try { await salvaInLibreria(d); } catch {} }
+    if (d && !d.giaInLibreria) { try { await salvaInLibreria(d); } catch {} }
     $("soggetto").value = ""; $("risultati").classList.add("nascosto");
     scrollTo(0, 0);
     mostraLibreria();

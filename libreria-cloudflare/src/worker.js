@@ -30,10 +30,29 @@ Regole di stile:
 Rispondi SOLO con JSON valido, senza altro testo:
 {"titolo":"nome breve in italiano","tratti":["M...","M..."]}`;
 
+// Modifica: ridisegna partendo dal disegno attuale e dalla richiesta (es. «più stilizzato», «fanne un altro»)
+const PROMPT_MODIFICA = (s, modifica, prec) => `Questo è un disegno a linea per ricamo di "${s}" (viewBox ${prec.vb}), come tracciati SVG:
+${JSON.stringify(prec.tratti)}
+
+Richiesta di modifica: "${modifica}"
+
+Ridisegnalo applicando la richiesta. Se chiede un disegno diverso, nuovo o un altro, fai un disegno completamente nuovo dello stesso soggetto, senza ripartire da questo; altrimenti tieni quello che va bene e cambia solo ciò che serve.
+` + PROMPT(s).slice(PROMPT(s).indexOf("Regole di stile:"));
+
+const pulito = (x, max) => String(x || "").replace(/["\n\r`]/g, " ").trim().slice(0, max + 1);
+
 async function disegna(req, env) {
-  let soggetto = "";
-  try { soggetto = String((await req.json()).soggetto || "").replace(/["\n\r`]/g, " ").trim(); } catch {}
+  let corpo = {};
+  try { corpo = await req.json(); } catch {}
+  const soggetto = pulito(corpo.soggetto, 80), modifica = pulito(corpo.modifica, 200);
   if (!soggetto || soggetto.length > 80) return json({ errore: "Scrivi un soggetto più breve." }, 400);
+  if (modifica.length > 200) return json({ errore: "Scrivi una richiesta più breve." }, 400);
+  let prec = null;
+  if (modifica && corpo.precedente) {
+    const p = corpo.precedente, tratti = Array.isArray(p.tratti) ? p.tratti.filter(t => typeof t === "string" && D_OK.test(t)).slice(0, 120) : [];
+    if (typeof p.vb === "string" && VB.test(p.vb) && tratti.length && JSON.stringify(tratti).length < 60000) prec = { vb: p.vb, tratti };
+  }
+  const testoPrompt = prec ? PROMPT_MODIFICA(soggetto, modifica, prec) : modifica ? PROMPT(`${soggetto} (${modifica})`) : PROMPT(soggetto);
   const giorno = new Date().toISOString().slice(0, 10);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS uso (giorno TEXT PRIMARY KEY, n INTEGER NOT NULL)").run();
   const r = await env.DB.prepare(
@@ -46,7 +65,7 @@ async function disegna(req, env) {
       const g = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modello}:generateContent`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_KEY },
-        body: JSON.stringify({ contents: [{ parts: [{ text: PROMPT(soggetto) }] }], generationConfig: { responseMimeType: "application/json" } }),
+        body: JSON.stringify({ contents: [{ parts: [{ text: testoPrompt }] }], generationConfig: { responseMimeType: "application/json" } }),
       });
       if (!g.ok) continue;
       const j = await g.json();

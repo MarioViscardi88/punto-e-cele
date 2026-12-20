@@ -3,9 +3,10 @@
 Web app open source per il ricamo: scegli un soggetto, l'app lo mostra come disegno a linea in stile naif, lo metti bianco su nero sullo schermo dell'iPad, appoggi il tessuto e lo ricalchi.
 
 - **Cerca o detta** un soggetto (es. «gatto», «barca a vela», «falce e martello»).
-- **Oltre 2.000 disegni pronti**, gratis e senza account (da [Lucide](https://lucide.dev), licenza ISC), resi con un tratto a mano libera. Puoi aggiungere i decorini intorno: stellina, asterisco, puntini.
+- **Oltre 2.000 disegni pronti**, gratis e senza account (da [Lucide](https://lucide.dev), licenza ISC), resi con un tratto a mano libera. Tocchi il disegno e vai subito al ricalco.
 - **Disegni nuovi con Gemini:** se il soggetto non è tra quelli pronti, l'app lo fa disegnare a Gemini (Google), gratis per chi la usa. La chiave Gemini sta solo sul server della libreria (`libreria-cloudflare/`, secret `GEMINI_KEY`, impostata con `wrangler secret put GEMINI_KEY`), con un tetto di 300 disegni nuovi al giorno.
-- **Ricalca:** schermo nero e linea bianca. Regoli la grandezza e lo spessore della linea, e trascini il disegno dove vuoi. Con **OK** lo schermo smette di rispondere al tocco. Per uscire tieni premuto **Fatto** per 3 secondi.
+- **Soggetto nuovo:** se non è nella galleria l'app chiede «Lo disegno io?»; con **OK** lo disegna. Poi puoi chiedere modifiche a parole o a voce («più stilizzato», «da sommelier», «fanne un altro»), finché ti piace.
+- **Ricalca:** schermo nero e linea bianca. Un dito sposta il disegno, due dita lo ingrandiscono o rimpiccioliscono; il cursore regola lo spessore della linea. Con **OK** lo schermo smette di rispondere a un dito, ma con due dita (appoggiate insieme) puoi ancora cambiare la grandezza: il palmo appoggiato mentre ricalchi non la cambia. Per uscire tieni premuto **Fatto** per 3 secondi.
 - **Libreria condivisa:** ogni disegno ricalcato finisce nella libreria comune, con il più recente in alto.
 
 Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `icone.js`, `config.js`.

@@ -35,9 +35,9 @@ h1{font:400 clamp(44px,8vw,72px)/1 "Patrick Hand",cursive;margin:0;letter-spacin
 h1 i{font-style:normal;color:var(--rosso)}
 .sotto{color:var(--tenue);margin:6px 0 0}
 .cerca{margin:26px 0 10px;display:flex;gap:10px;background:var(--bianco);border-radius:999px;padding:8px;box-shadow:0 1px 0 var(--lino2),0 8px 30px -18px #0005}
-.cerca input{flex:1;border:0;background:none;padding:0 16px;font-size:20px;outline:none}
-#mic{width:48px;padding:0;background:var(--lino);color:var(--inchiostro)}
-#mic.ascolta{background:var(--rosso);color:#fff;animation:pulsa 1s infinite alternate}
+.cerca input{flex:1;min-width:0;border:0;background:none;padding:0 16px;font-size:20px;outline:none}
+#mic,#micModifica{width:48px;padding:0;background:var(--lino);color:var(--inchiostro)}
+#mic.ascolta,#micModifica.ascolta{background:var(--rosso);color:#fff;animation:pulsa 1s infinite alternate}
 @keyframes pulsa{to{transform:scale(1.08)}}
 .riga{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 h2{font:400 34px/1.1 "Patrick Hand",cursive;margin:34px 0 12px}
@@ -57,7 +57,11 @@ footer a{color:inherit}
 /* anteprima */
 #anteprima{position:fixed;inset:0;background:var(--lino);overflow:auto;z-index:5}
 #anteprima .pagina{display:grid;gap:18px;max-width:640px}
-#anteprima .tela{cursor:default;padding:10%}
+#anteprima .tela{cursor:pointer;padding:10%}
+#formModifica{margin:0}
+#formModifica input{font-size:17px}
+.proposta{background:var(--bianco);border-radius:var(--r);padding:18px;display:grid;gap:12px;justify-items:start}
+.proposta p{margin:0;font:400 24px/1.2 "Patrick Hand",cursive}
 #anteprima h2{margin:0}
 .interr{display:flex;align-items:center;gap:10px;font-weight:600}
 .interr input{width:24px;height:24px;accent-color:var(--rosso)}
@@ -103,6 +107,10 @@ footer a{color:inherit}
     <h2 id="titoloRisultati">Risultati</h2>
     <div class="griglia" id="grigliaRisultati"></div>
     <p class="vuoto nascosto" id="nienteRisultati"></p>
+    <div class="proposta nascosto" id="proposta">
+      <p>Non c'è nella galleria. Lo disegno io?</p>
+      <button type="button" id="okDisegna">OK</button>
+    </div>
   </section>
 
   <section>
@@ -119,9 +127,18 @@ footer a{color:inherit}
   <div class="pagina">
     <div class="riga"><button type="button" class="chiaro" id="indietro">← Indietro</button></div>
     <h2 id="titoloAnteprima"></h2>
-    <div class="tela" id="telaAnteprima"></div>
-    <label class="interr" id="rigaDecorini"><input type="checkbox" id="decorini"> Aggiungi decorini intorno (stellina, puntini)</label>
-    <div class="riga"><button type="button" id="vaiRicalca">Ricalca</button><button type="button" class="chiaro nascosto" id="rifai">Rifallo</button></div>
+    <div class="tela" id="telaAnteprima" role="button" aria-label="Tocca per ricalcare"></div>
+    <div class="riga"><button type="button" id="vaiRicalca">Ricalca</button></div>
+    <form class="cerca" id="formModifica">
+      <input id="modifica" type="text" placeholder="Cosa cambio? es. da sommelier" autocomplete="off" aria-label="Modifica da chiedere">
+      <button id="micModifica" type="button" class="nascosto" aria-label="Dillo a voce">🎙</button>
+      <button type="submit">Cambia</button>
+    </form>
+    <div class="riga" id="suggerimenti">
+      <button type="button" class="chiaro" data-m="più semplice e stilizzato, con meno linee">Più stilizzato</button>
+      <button type="button" class="chiaro" data-m="con più dettagli">Più dettagli</button>
+      <button type="button" class="chiaro" data-m="fanne un altro completamente diverso, questo non mi piace">Fanne un altro</button>
+    </div>
   </div>
 </section>
 
@@ -129,14 +146,9 @@ footer a{color:inherit}
   <div id="palco"></div>
   <button type="button" class="esci" id="annulla">← Esci</button>
   <div class="comandi" id="comandi">
-    <div class="riga">
-      <button type="button" class="tondo" id="meno" aria-label="Rimpicciolisci">−</button>
-      <label>Grandezza <input type="range" id="grandezza" min="15" max="250" value="70"></label>
-      <button type="button" class="tondo" id="piu" aria-label="Ingrandisci">+</button>
-    </div>
     <div class="riga"><label>Linea <input type="range" id="spessore" min="1" max="12" value="4"></label></div>
     <button type="button" id="ok">OK</button>
-    <p class="nota">Trascina col dito per spostare il disegno. Con OK lo schermo smette di rispondere al tocco: appoggia il tessuto e ricalca. Per uscire tieni premuto «Fatto» in alto a destra per 3 secondi.</p>
+    <p class="nota">Un dito sposta il disegno, due dita lo ingrandiscono o rimpiccioliscono. Con OK lo schermo non risponde più a un dito: appoggia il tessuto e ricalca. Con due dita puoi ancora cambiare la grandezza. Per uscire tieni premuto «Fatto» in alto a destra per 3 secondi.</p>
   </div>
   <div id="blocco" class="nascosto"></div>
   <button type="button" id="fatto" class="nascosto"><span>Fatto · tieni premuto</span></button>
