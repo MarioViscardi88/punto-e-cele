@@ -53,6 +53,19 @@ function aMano(d, lato) {
   return out;
 }
 
+// icone dell'app: disegnate con lo stesso tratto a mano libera dei disegni (dalla raccolta Lucide)
+function icona(nome) {
+  const i = (window.ICONE || []).find(x => x.n === nome);
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "icona"); s.setAttribute("aria-hidden", "true");
+  for (const d of i ? i.d : []) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", aMano(d, 24)); s.append(p); }
+  return s;
+}
+function mettiIcone() {
+  document.querySelectorAll("[data-icona]").forEach(el => { if (!el.querySelector(":scope > svg.icona")) el.prepend(icona(el.dataset.icona)); });
+  document.querySelectorAll("[data-icona-dopo]").forEach(el => { if (!el.querySelector(":scope > svg.icona")) el.append(icona(el.dataset.iconaDopo)); });
+}
+
 // disegni da foto: sono immagini con linee nere su bianco; un filtro le rende linee bianche su trasparente
 // (e nel ricalco le ingrossa o assottiglia con il cursore «Linea»)
 const BASE_SERVER = (CFG.supabaseUrl || "").replace(/\/$/, "");
@@ -60,7 +73,7 @@ const urlImmagine = d => d.img || (d.img_id ? BASE_SERVER + "/immagine/" + d.img
 const LINEA_FOTO = 0.35; // spessore delle linee nell'immagine, in centesimi del lato
 // bianco dove l'immagine è scura; poi una sfumatura (ingrossa) ritagliata netta (bordi puliti, niente grigio)
 let nFiltri = 0;
-function svgFoto(dis, sfuma = 0.35) {
+function svgFoto(dis, sfuma = 0.35, ripido = false) {
   const s = document.createElementNS(NS, "svg");
   s.setAttribute("viewBox", "0 0 100 100");
   s.setAttribute("aria-hidden", "true");
@@ -70,7 +83,7 @@ function svgFoto(dis, sfuma = 0.35) {
     <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -0.333 -0.333 -0.333 0 1"/>
     <feComponentTransfer><feFuncA type="linear" slope="1.25" intercept="-0.25"/></feComponentTransfer>
     <feGaussianBlur stdDeviation="${sfuma}"/>
-    <feComponentTransfer><feFuncA type="linear" slope="14" intercept="-1.4"/></feComponentTransfer>
+    <feComponentTransfer><feFuncA type="linear" slope="${ripido ? 14 : 5}" intercept="${ripido ? -1.4 : -0.2}"/></feComponentTransfer>
   </filter></defs><image x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid meet" filter="url(#${id})"/>`;
   const im = s.querySelector("image");
   im.style.opacity = "0";   // finché non è caricata, così non si vede un attimo il riquadro bianco
@@ -79,7 +92,7 @@ function svgFoto(dis, sfuma = 0.35) {
   return s;
 }
 function svgDi(dis, opz = {}) {
-  if (dis.img_id || dis.img) return svgFoto(dis, opz.linea ? opz.linea * 0.15 : 0.35);
+  if (dis.img_id || dis.img) return svgFoto(dis, opz.ricalco ? 0.2 : 0.35, !!opz.ricalco);
   const s = document.createElementNS(NS, "svg");
   const vb = VB_OK.test(dis.vb || "") ? dis.vb : "0 0 24 24";
   s.setAttribute("viewBox", vb);
@@ -169,16 +182,16 @@ const scriviLocale = l => { try { localStorage.setItem(LOC, JSON.stringify(l.sli
 const SB = CONDIVISA ? CFG.supabaseUrl.replace(/\/$/, "") + "/rest/v1/disegni" : "";
 const sbHead = { apikey: CFG.supabaseKey, Authorization: "Bearer " + CFG.supabaseKey, "Content-Type": "application/json" };
 
-async function caricaLibreria() {
+async function caricaLibreria(limite = 10, da = 0) {
   if (!CONDIVISA) {
     let l = leggiLocale();
     if (!l.length && !localStorage.getItem(LOC + "_seme")) {
       l = [{ ...PREDEFINITI[0], id: "locale-fm", creato: new Date().toISOString() }];
       scriviLocale(l); try { localStorage.setItem(LOC + "_seme", "1"); } catch {}
     }
-    return l;
+    return l.slice(da, da + limite);
   }
-  const r = await fetch(SB + "?select=id,titolo,vb,tratti,fonte,creato,img_id&order=creato.desc&limit=500", { headers: sbHead });
+  const r = await fetch(SB + `?select=id,titolo,vb,tratti,fonte,creato,img_id&order=creato.desc&limit=${limite}&offset=${da}`, { headers: sbHead });
   if (!r.ok) throw new Error("libreria " + r.status);
   return r.json();
 }
@@ -216,12 +229,13 @@ function scheda(dis, sottotitolo, alClic) {
 let libreria = [];
 async function mostraLibreria() {
   $("avvisoLocale").classList.toggle("nascosto", CONDIVISA);
-  try { libreria = await caricaLibreria(); }
+  try { libreria = await caricaLibreria(10, 0); }
   catch (e) { $("libreriaVuota").textContent = "Non riesco a caricare la libreria condivisa. Riprova tra poco."; $("libreriaVuota").classList.remove("nascosto"); return; }
   const g = $("grigliaLibreria");
   g.replaceChildren(...libreria.map(d => scheda(d, quando(d.creato), () => apriRicalco({ ...d, giaInLibreria: true }))));
   $("libreriaVuota").textContent = "Ancora nessun disegno. Cerca un soggetto qui sopra.";
   $("libreriaVuota").classList.toggle("nascosto", libreria.length > 0);
+  $("apriArchivio").classList.toggle("nascosto", libreria.length < 10);
 }
 
 /* ---------- disegni nuovi: li fa Gemini attraverso il server della libreria ---------- */
@@ -314,9 +328,14 @@ function dettatura(mic, campo, poi) {
 }
 dettatura($("mic"), $("soggetto"), vai);
 
-// 📷 foto: scatta o scegli una foto e la fa diventare un disegno
-$("foto").addEventListener("click", () => $("sceltaFoto").click());
-$("sceltaFoto").addEventListener("change", async e => {
+// foto: un menu con «Scatta una foto» e «Carica una foto»
+const touch = matchMedia("(pointer: coarse)").matches;
+$("foto").addEventListener("click", () => $("menuFoto").classList.toggle("nascosto"));
+$("chiudiMenuFoto").addEventListener("click", () => $("menuFoto").classList.add("nascosto"));
+$("carica").addEventListener("click", () => { $("menuFoto").classList.add("nascosto"); $("sceltaFoto").click(); });
+// sul telefono/iPad apre la fotocamera del sistema; sul computer la webcam dentro la pagina
+$("scatta").addEventListener("click", () => { $("menuFoto").classList.add("nascosto"); touch ? $("scattaFoto").click() : apriWebcam(); });
+async function fotoScelta(e) {
   const file = e.target.files && e.target.files[0];
   e.target.value = "";
   if (!file) return;
@@ -324,7 +343,96 @@ $("sceltaFoto").addEventListener("change", async e => {
   try { foto = await riduciFoto(file); }
   catch { alert("Non riesco ad aprire questa foto. Prova con un'altra."); return; }
   daFotoEApri(foto);
+}
+$("sceltaFoto").addEventListener("change", fotoScelta);
+$("scattaFoto").addEventListener("change", fotoScelta);
+
+let flusso = null;
+async function apriWebcam() {
+  try {
+    flusso = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 } }, audio: false });
+  } catch { $("scattaFoto").click(); return; }   // niente fotocamera: si sceglie un file
+  $("video").srcObject = flusso;
+  $("webcam").classList.remove("nascosto");
+}
+function chiudiWebcam() {
+  try { flusso && flusso.getTracks().forEach(t => t.stop()); } catch {}
+  flusso = null; $("video").srcObject = null;
+  $("webcam").classList.add("nascosto");
+}
+$("chiudiWebcam").addEventListener("click", chiudiWebcam);
+$("scattoWebcam").addEventListener("click", () => {
+  const v = $("video");
+  if (!v.videoWidth) return;
+  const k = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  const foto = c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  chiudiWebcam();
+  daFotoEApri(foto);
 });
+
+/* ---------- archivio: tutti i disegni, 10 per pagina, dal più recente ---------- */
+let paginaArchivio = 0;
+async function mostraArchivio(p) {
+  paginaArchivio = Math.max(0, p);
+  $("archivio").classList.remove("nascosto");
+  $("archivio").scrollTop = 0;
+  $("archivioVuoto").classList.add("nascosto");
+  let l;
+  try { l = await caricaLibreria(11, paginaArchivio * 10); }
+  catch { $("archivioVuoto").textContent = "Non riesco a caricare l'archivio. Riprova tra poco."; $("archivioVuoto").classList.remove("nascosto"); return; }
+  $("grigliaArchivio").replaceChildren(...l.slice(0, 10).map(d => scheda(d, quando(d.creato), () => apriRicalco({ ...d, giaInLibreria: true }))));
+  $("archPrima").disabled = paginaArchivio === 0;
+  $("archDopo").disabled = l.length <= 10;
+  $("archPagina").textContent = `Pagina ${paginaArchivio + 1}`;
+  if (!l.length) { $("archivioVuoto").textContent = "Qui non ci sono altri disegni."; $("archivioVuoto").classList.remove("nascosto"); }
+}
+$("apriArchivio").addEventListener("click", () => mostraArchivio(0));
+$("chiudiArchivio").addEventListener("click", () => $("archivio").classList.add("nascosto"));
+$("archPrima").addEventListener("click", () => mostraArchivio(paginaArchivio - 1));
+$("archDopo").addEventListener("click", () => mostraArchivio(paginaArchivio + 1));
+
+/* ---------- conto alla rovescia mentre Gemini disegna: cifre a linea unica, con il tratto a mano libera ---------- */
+const CIFRE = [
+  ["M30 8 C48 8 54 30 54 50 C54 72 46 92 30 92 C14 92 6 72 6 50 C6 28 13 8 30 8 Z"],
+  ["M16 26 L34 8 L34 92", "M18 92 L50 92"],
+  ["M8 28 C10 12 22 6 32 6 C46 6 54 16 54 28 C54 46 36 60 8 92 L56 92"],
+  ["M8 18 C14 8 24 6 32 6 C46 6 52 16 52 26 C52 38 42 46 28 46 C44 46 56 56 56 70 C56 84 44 94 30 94 C18 94 10 88 6 80"],
+  ["M42 92 L42 8 L6 66 L56 66"],
+  ["M52 8 L14 8 L10 44 C16 40 24 38 32 38 C46 38 56 50 56 64 C56 80 44 94 28 94 C18 94 10 88 6 82"],
+  ["M48 12 C42 8 36 6 30 6 C14 6 6 30 6 56 C6 80 16 94 30 94 C44 94 54 82 54 68 C54 54 44 44 31 44 C18 44 8 54 6 62"],
+  ["M6 8 L54 8 L24 92", "M18 50 L44 50"],
+  ["M30 46 C16 46 10 36 10 26 C10 14 20 6 30 6 C40 6 50 14 50 26 C50 36 44 46 30 46 C14 46 6 58 6 70 C6 84 18 94 30 94 C42 94 54 84 54 70 C54 58 46 46 30 46 Z"],
+  ["M54 38 C52 48 42 56 30 56 C16 56 6 46 6 32 C6 18 16 6 30 6 C46 6 54 20 54 40 C54 66 46 94 22 94 C16 94 12 92 8 88"]
+];
+function numeroDisegnato(n) {
+  const cifre = String(n).split("").map(Number);
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", `-6 -6 ${cifre.length * 66 + 6} 112`); s.setAttribute("aria-hidden", "true");
+  cifre.forEach((c, i) => {
+    const g = document.createElementNS(NS, "g"); g.setAttribute("transform", `translate(${i * 66} 0)`);
+    for (const d of CIFRE[c]) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", aMano(d, 100)); g.append(p); }
+    s.append(g);
+  });
+  return s;
+}
+function contoAllaRovescia(contenitore, da, testo) {
+  const box = document.createElement("div"); box.className = "conto";
+  const num = document.createElement("div"); num.className = "numero";
+  const cap = document.createElement("p"); cap.textContent = testo;
+  box.append(num, cap); contenitore.replaceChildren(box);
+  let n = da;
+  const passo = () => {
+    if (n > 0) { num.replaceChildren(numeroDisegnato(n)); num.setAttribute("aria-label", n + " secondi"); }
+    else cap.textContent = "Quasi pronto…";
+    n--;
+  };
+  passo();
+  const t = setInterval(passo, 1000);
+  return () => clearInterval(t);
+}
 
 /* ---------- anteprima dei disegni nuovi: si ricalcano o si chiedono modifiche ---------- */
 let corrente = null, base = null, lavoro = false;
@@ -337,15 +445,16 @@ function apriAnteprima(d) {
   $("anteprima").classList.remove("nascosto");
   $("anteprima").scrollTop = 0;
 }
-async function produci(titolo, messaggio, fai) {
+async function produci(titolo, messaggio, fai, secondi = 20) {
   if (lavoro) return;
   lavoro = true;
   const prima = base;
   base = corrente = null;
   if (titolo) $("titoloAnteprima").textContent = titolo;
   $("vaiRicalca").disabled = true;
-  const st = document.createElement("div"); st.className = "stato"; st.textContent = messaggio;
+  const st = document.createElement("div"); st.className = "stato";
   $("telaAnteprima").replaceChildren(st);
+  const ferma = contoAllaRovescia(st, secondi, messaggio);
   $("anteprima").classList.remove("nascosto");
   $("anteprima").scrollTop = 0;
   try {
@@ -353,25 +462,26 @@ async function produci(titolo, messaggio, fai) {
     apriAnteprima({ ...d, giaInLibreria: !!d.id });   // il server l'ha già messo nella galleria
     mostraLibreria();
   } catch (e) {
+    ferma();
     st.textContent = e.message || "Qualcosa è andato storto. Riprova.";
     if (prima) { base = corrente = prima; $("vaiRicalca").disabled = false; setTimeout(() => { if (base === prima) apriAnteprima(prima); }, 2500); }
   }
-  finally { lavoro = false; }
+  finally { ferma(); lavoro = false; }
 }
 const generaEApri = (q, modifica = "", precedente = null) => produci(
   precedente ? "" : q,
-  modifica ? "Lo sto cambiando… ci vuole una ventina di secondi" : "Sto disegnando… ci vuole una ventina di secondi",
-  async () => ({ ...(await disegnaNuovo(q, modifica, precedente)), soggetto: q }));
+  modifica ? "Lo sto cambiando" : "Sto disegnando",
+  async () => ({ ...(await disegnaNuovo(q, modifica, precedente)), soggetto: q }), 20);
 const daFotoEApri = (foto, modifica = "", precedente = null) => produci(
   precedente ? "" : "La tua foto",
-  modifica ? "Lo sto cambiando… una decina di secondi" : "Sto disegnando la tua foto… una decina di secondi",
-  () => disegnaDaFoto(foto, modifica, precedente));
+  modifica ? "Lo sto cambiando" : "Sto disegnando la tua foto",
+  () => disegnaDaFoto(foto, modifica, precedente), 10);
 function chiediModifica(richiesta) {
   richiesta = richiesta.trim();
   if (!richiesta || !base) return;
   $("modifica").blur();
   if (base.fonte === "foto" && base.foto) daFotoEApri(base.foto, richiesta, base);
-  else if (base.fonte === "foto") $("modifica").placeholder = "Per cambiarlo serve di nuovo la foto 📷";
+  else if (base.fonte === "foto") $("modifica").placeholder = "Per cambiarlo serve di nuovo la foto";
   else generaEApri(base.soggetto || base.titolo, richiesta, base);
 }
 $("formModifica").addEventListener("submit", e => { e.preventDefault(); chiediModifica($("modifica").value); });
@@ -399,7 +509,7 @@ function apriRicalco(d) {
   if (d !== corrente) base = d;
   corrente = d;
   pos = { x: 0, y: 0 }; scala = 0.7;
-  svgR = svgDi(d, { linea: +$("spessore").value });
+  svgR = svgDi(d, { linea: +$("spessore").value, ricalco: true });
   $("palco").replaceChildren(svgR);
   $("ricalco").classList.remove("nascosto");
   $("comandi").classList.remove("nascosto"); $("annulla").classList.remove("nascosto");
@@ -500,6 +610,7 @@ fatto.addEventListener("pointerdown", e => {
 ["pointerup", "pointerleave", "pointercancel"].forEach(ev => fatto.addEventListener(ev, annullaPressione));
 
 /* ---------- avvio ---------- */
+mettiIcone();
 if (CFG.codice) $("linkCodice").href = CFG.codice;
 mostraLibreria();
 setInterval(() => { if (CONDIVISA && !document.hidden && $("ricalco").classList.contains("nascosto")) mostraLibreria(); }, 60000);

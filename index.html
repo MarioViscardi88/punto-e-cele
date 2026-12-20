@@ -37,6 +37,22 @@ h1 i{font-style:normal;color:var(--rosso)}
 .cerca{margin:26px 0 10px;display:flex;gap:10px;background:var(--bianco);border-radius:999px;padding:8px;box-shadow:0 1px 0 var(--lino2),0 8px 30px -18px #0005}
 .cerca input{flex:1;min-width:0;border:0;background:none;padding:0 16px;font-size:20px;outline:none}
 #mic,#micModifica,#foto{width:44px;flex:none;padding:0;background:var(--lino);color:var(--inchiostro)}
+@media (max-width:560px){#vaiCerca{width:48px;padding:0;flex:none}#vaiCerca .testo{display:none}}
+svg.icona{width:24px;height:24px;flex:none;overflow:visible}
+svg.icona path{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+button[data-icona],button[data-icona-dopo]{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.solo-icona{width:48px;padding:0}
+.menu-foto{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--bianco);border-radius:var(--r);padding:12px;margin:0 0 10px}
+.archivio-riga{margin-top:18px}
+.pagine{justify-content:center;margin-top:20px}
+.pagine button:disabled{opacity:.3;cursor:default}
+#archPagina{color:var(--tenue);font-weight:600}
+#archivio{position:fixed;inset:0;background:var(--lino);overflow:auto;z-index:6}
+#archivio h2{margin-top:18px}
+#webcam{position:fixed;inset:0;background:#000;z-index:12}
+#webcam video{width:100%;height:100%;object-fit:contain}
+#scattoWebcam{position:absolute;left:50%;bottom:max(28px,env(safe-area-inset-bottom));transform:translateX(-50%);width:76px;height:76px;padding:0;background:#fff;color:var(--inchiostro)}
+#scattoWebcam svg.icona{width:34px;height:34px}
 #mic.ascolta,#micModifica.ascolta{background:var(--rosso);color:#fff;animation:pulsa 1s infinite alternate}
 @keyframes pulsa{to{transform:scale(1.08)}}
 .riga{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -65,6 +81,11 @@ footer a{color:inherit}
 #anteprima h2{margin:0}
 .interr{display:flex;align-items:center;gap:10px;font-weight:600}
 .interr input{width:24px;height:24px;accent-color:var(--rosso)}
+.conto{display:grid;justify-items:center;gap:6px;width:100%}
+.conto .numero{height:min(30vw,170px);display:grid;place-items:center}
+.tela .conto .numero svg{height:100%;width:auto;max-width:100%;overflow:visible}
+.conto .numero path{fill:none;stroke:#fff;stroke-width:4.5px;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.conto p{margin:0;font:400 24px "Patrick Hand",cursive;color:#fff}
 .stato{font:400 26px "Patrick Hand",cursive;text-align:center;color:#fff}
 
 /* ricalco */
@@ -99,11 +120,18 @@ footer a{color:inherit}
 
   <form class="cerca" id="formCerca" role="search">
     <input id="soggetto" type="search" placeholder="Cosa vuoi ricamare?" autocomplete="off" aria-label="Soggetto da disegnare">
-    <button id="mic" type="button" class="nascosto" aria-label="Dillo a voce">🎙</button>
-    <button id="foto" type="button" aria-label="Da una foto">📷</button>
+    <button id="mic" type="button" class="nascosto" aria-label="Dillo a voce" data-icona="mic"></button>
+    <button id="foto" type="button" aria-label="Da una foto" data-icona="camera"></button>
     <input id="sceltaFoto" type="file" accept="image/*" hidden>
-    <button type="submit">Cerca</button>
+    <input id="scattaFoto" type="file" accept="image/*" capture="environment" hidden>
+    <button type="submit" id="vaiCerca" data-icona="search" aria-label="Cerca"><span class="testo">Cerca</span></button>
   </form>
+
+  <div class="menu-foto nascosto" id="menuFoto">
+    <button type="button" id="scatta" data-icona="camera">Scatta una foto</button>
+    <button type="button" id="carica" class="chiaro" data-icona="image">Carica una foto</button>
+    <button type="button" id="chiudiMenuFoto" class="chiaro solo-icona" aria-label="Chiudi" data-icona="x"></button>
+  </div>
 
   <section id="risultati" class="nascosto">
     <h2 id="titoloRisultati">Risultati</h2>
@@ -120,6 +148,7 @@ footer a{color:inherit}
     <div class="avviso nascosto" id="avvisoLocale">La libreria condivisa non è ancora collegata: per ora i disegni restano su questo dispositivo.</div>
     <div class="griglia" id="grigliaLibreria"></div>
     <p class="vuoto nascosto" id="libreriaVuota">Ancora nessun disegno. Cerca un soggetto qui sopra.</p>
+    <div class="riga archivio-riga"><button type="button" class="chiaro nascosto" id="apriArchivio" data-icona="archive">Archivio: tutti i disegni</button></div>
   </section>
 
   <footer>Open source · disegni pronti da <a href="https://lucide.dev" rel="noopener">Lucide</a> (licenza ISC) · <a href="https://github.com/" id="linkCodice" rel="noopener">codice</a></footer>
@@ -127,13 +156,13 @@ footer a{color:inherit}
 
 <section id="anteprima" class="nascosto" aria-label="Anteprima">
   <div class="pagina">
-    <div class="riga"><button type="button" class="chiaro" id="indietro">← Indietro</button></div>
+    <div class="riga"><button type="button" class="chiaro" id="indietro" data-icona="arrow-left">Indietro</button></div>
     <h2 id="titoloAnteprima"></h2>
     <div class="tela" id="telaAnteprima" role="button" aria-label="Tocca per ricalcare"></div>
     <div class="riga"><button type="button" id="vaiRicalca">Ricalca</button></div>
     <form class="cerca" id="formModifica">
       <input id="modifica" type="text" placeholder="Cosa cambio? es. da sommelier" autocomplete="off" aria-label="Modifica da chiedere">
-      <button id="micModifica" type="button" class="nascosto" aria-label="Dillo a voce">🎙</button>
+      <button id="micModifica" type="button" class="nascosto" aria-label="Dillo a voce" data-icona="mic"></button>
       <button type="submit">Cambia</button>
     </form>
     <div class="riga" id="suggerimenti">
@@ -144,9 +173,30 @@ footer a{color:inherit}
   </div>
 </section>
 
+<section id="archivio" class="nascosto" aria-label="Archivio">
+  <div class="pagina">
+    <div class="riga"><button type="button" class="chiaro" id="chiudiArchivio" data-icona="arrow-left">Indietro</button></div>
+    <h2>Archivio</h2>
+    <p class="sotto">Tutti i disegni, dal più recente. Tocca un disegno per ricalcarlo.</p>
+    <div class="griglia" id="grigliaArchivio"></div>
+    <p class="vuoto nascosto" id="archivioVuoto"></p>
+    <div class="riga pagine">
+      <button type="button" class="chiaro" id="archPrima" data-icona="chevron-left">Più recenti</button>
+      <span id="archPagina"></span>
+      <button type="button" class="chiaro" id="archDopo" data-icona-dopo="chevron-right">Più vecchi</button>
+    </div>
+  </div>
+</section>
+
+<section id="webcam" class="nascosto" aria-label="Fotocamera">
+  <video id="video" playsinline autoplay muted></video>
+  <button type="button" class="esci" id="chiudiWebcam" data-icona="arrow-left">Esci</button>
+  <button type="button" id="scattoWebcam" aria-label="Scatta" data-icona="camera"></button>
+</section>
+
 <section id="ricalco" class="nascosto" aria-label="Ricalco">
   <div id="palco"></div>
-  <button type="button" class="esci" id="annulla">← Esci</button>
+  <button type="button" class="esci" id="annulla" data-icona="arrow-left">Esci</button>
   <div class="comandi" id="comandi">
     <div class="riga"><label>Linea <input type="range" id="spessore" min="1" max="12" value="4"></label></div>
     <button type="button" id="ok">OK</button>

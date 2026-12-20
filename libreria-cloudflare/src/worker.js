@@ -185,9 +185,12 @@ export default {
     if (url.pathname !== "/rest/v1/disegni") return json({ errore: "non trovato" }, 404);
 
     if (req.method === "GET") {
+      // a pagine: ?limit=10&offset=20 (come Supabase); senza, i più recenti 500
+      const lim = Math.min(500, Math.max(1, parseInt(url.searchParams.get("limit")) || 500));
+      const off = Math.max(0, parseInt(url.searchParams.get("offset")) || 0);
       const { results } = await env.DB.prepare(
-        "SELECT id, titolo, vb, tratti, fonte, creato, img_id FROM disegni ORDER BY creato DESC LIMIT 500"
-      ).all();
+        "SELECT id, titolo, vb, tratti, fonte, creato, img_id FROM disegni ORDER BY creato DESC LIMIT ? OFFSET ?"
+      ).bind(lim, off).all();
       return json(results.map(r => { const { img_id, ...x } = r; return { ...x, tratti: JSON.parse(r.tratti), ...(img_id ? { img_id } : {}) }; }));
     }
 
