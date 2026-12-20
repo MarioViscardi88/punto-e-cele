@@ -158,8 +158,8 @@ const PC = (() => {
       s = griglia(pix, opz.larghezza, [f], 0.84);
       s.fili = [f];
     } else {
-      const fili = sceltaFili(pix, opz.colori);
-      s = griglia(pix, opz.larghezza, fili); s.fili = fili;
+      if (!sorgente.fili || sorgente.nColori !== opz.colori) { sorgente.fili = sceltaFili(pix, opz.colori); sorgente.nColori = opz.colori; }
+      s = griglia(pix, opz.larghezza, sorgente.fili, sorgente.tipo === "schema" ? 0.5 : 0.55); s.fili = sorgente.fili;
     }
     s = compatta(s);
     S = { ...S, ...s, salvato: false, id: undefined };
@@ -331,6 +331,7 @@ const PC = (() => {
   const cm = (n, c) => (n / c * 2.54).toFixed(1).replace(".", ",");
   function misure() {
     const t = TESSUTI[opz.tessuto];
+    $("pcPuntiN").textContent = `${S.w} × ${S.h}`;
     $("pcMisure").textContent = `${S.w} × ${S.h} quadretti · su ${t.n}: ${cm(S.w, t.c)} × ${cm(S.h, t.c)} cm (più il margine per il telaio)`;
     $("pcCm").value = cm(S.w, t.c).replace(",", ".");
     aggiornaConto();
@@ -457,9 +458,19 @@ const PC = (() => {
   }
   function chiudi() { $("pc").classList.add("nascosto"); mostraHome(); }
   function apriSchema(s) {
-    S = { ...s }; sorgente = null; apri(); caricaFatti();
+    S = { ...s }; apri(); caricaFatti();
     opz.larghezza = S.w; $("pcLarghezza").value = S.w; $("pcLarghezzaN").textContent = S.w;
+    opz.colori = S.fili.length; $("pcColori").value = opz.colori; $("pcColoriN").textContent = opz.colori;
+    // per cambiare la misura: la griglia stessa come immagine (stessi fili); se c'è, poi l'immagine originale
+    sorgente = { tipo: "schema", img: immagineDaSchema(S), fili: S.fili, nColori: opz.colori };
+    if (S.img_id) caricaImmagine(`${SERVER}/immagine/${S.img_id}`).then(img => { if (S && S.img_id === s.img_id) sorgente = { tipo: "immagine", img, fili: s.fili, nColori: opz.colori }; }).catch(() => {});
     disegnaTutto();
+  }
+  function immagineDaSchema(s) {
+    const k = 8, c = document.createElement("canvas"); c.width = s.w * k; c.height = s.h * k;
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+    s.cel.forEach((v, i) => { if (v >= 0) { x.fillStyle = s.fili[v].h; x.fillRect((i % s.w) * k, Math.floor(i / s.w) * k, k, k); } });
+    return c;
   }
   function impostaModo(m) {
     modo = m;
@@ -524,6 +535,13 @@ const PC = (() => {
     $("pcTessuto").replaceChildren(...TESSUTI.map((t, i) => Object.assign(document.createElement("option"), { value: i, textContent: t.n, selected: i === opz.tessuto })));
     $("pcTessuto").addEventListener("change", e => { opz.tessuto = +e.target.value; if (S) { misure(); legenda(); } });
     const rifai = () => { if (sorgente) calcola(); };
+    const punti = d => {
+      opz.larghezza = Math.max(20, Math.min(200, opz.larghezza + d));
+      $("pcLarghezza").value = opz.larghezza; $("pcLarghezzaN").textContent = opz.larghezza; rifai();
+    };
+    $("pcMeno").addEventListener("click", () => punti(-10));
+    $("pcPiu").addEventListener("click", () => punti(10));
+    $("pcVaiGiu").addEventListener("click", () => $("pcMisure").scrollIntoView({ behavior: "smooth", block: "start" }));
     $("pcLarghezza").addEventListener("input", e => { opz.larghezza = +e.target.value; $("pcLarghezzaN").textContent = opz.larghezza; });
     $("pcLarghezza").addEventListener("change", rifai);
     $("pcCm").addEventListener("change", e => {
