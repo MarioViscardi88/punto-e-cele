@@ -223,6 +223,19 @@ function cancella(dis) {
   if (!$("archivio").classList.contains("nascosto")) mostraArchivio(paginaArchivio);
 }
 
+// preferiti (cuoricino): salgono in cima a galleria e archivio, solo su questo dispositivo
+const chiave = d => d.id || "pronto:" + d.titolo;
+let preferiti = (() => { try { return JSON.parse(localStorage.getItem("pec-preferiti")) || []; } catch { return []; } })();
+const ePreferito = d => preferiti.some(p => chiave(p) === chiave(d));
+const togliPreferiti = l => l.filter(d => !ePreferito(d));
+function cambiaPreferito(dis) {
+  if (ePreferito(dis)) preferiti = preferiti.filter(p => chiave(p) !== chiave(dis));
+  else preferiti.unshift({ id: dis.id, titolo: dis.titolo, vb: dis.vb, tratti: dis.tratti, fonte: dis.fonte, creato: dis.creato, img_id: dis.img_id });
+  try { localStorage.setItem("pec-preferiti", JSON.stringify(preferiti)); } catch {}
+  mostraLibreria();
+  if (!$("archivio").classList.contains("nascosto")) { tuttiArchivio = null; mostraArchivio(paginaArchivio); }
+}
+
 function scheda(dis, sottotitolo, alClic) {
   const w = document.createElement("div");
   w.className = "scheda";
@@ -235,12 +248,20 @@ function scheda(dis, sottotitolo, alClic) {
   const riga = document.createElement("div"); riga.className = "nome"; riga.append(t);
   w.append(b, riga);
   if (sottotitolo) { const s = document.createElement("small"); s.textContent = sottotitolo; w.append(s); }
+  const cuore = document.createElement("button");
+  cuore.type = "button"; cuore.className = "cuore" + (ePreferito(dis) ? " si" : "");
+  cuore.setAttribute("aria-label", (ePreferito(dis) ? "Togli dai preferiti " : "Metti nei preferiti ") + dis.titolo);
+  cuore.setAttribute("aria-pressed", ePreferito(dis));
+  cuore.append(icona("heart"));
+  cuore.addEventListener("click", e => { e.stopPropagation(); cambiaPreferito(dis); });
+  const tasti = document.createElement("span"); tasti.className = "tasti"; tasti.append(cuore);
+  riga.append(tasti);
   if (dis.id) {
     const x = document.createElement("button");
     x.type = "button"; x.className = "cancella"; x.setAttribute("aria-label", "Cancella " + dis.titolo);
     x.append(icona("trash"));
     x.addEventListener("click", e => { e.stopPropagation(); cancella(dis); });
-    riga.append(x);
+    tasti.append(x);
   }
   return w;
 }
@@ -248,10 +269,10 @@ function scheda(dis, sottotitolo, alClic) {
 let libreria = [];
 async function mostraLibreria() {
   $("avvisoLocale").classList.toggle("nascosto", CONDIVISA);
-  try { libreria = visibili(await caricaLibreria(10 + nascosti.size, 0)).slice(0, 10); }
+  try { libreria = [...visibili(preferiti), ...togliPreferiti(visibili(await caricaLibreria(10 + nascosti.size + preferiti.length, 0))).slice(0, 10)]; }
   catch (e) { $("libreriaVuota").textContent = "Non riesco a caricare la libreria condivisa. Riprova tra poco."; $("libreriaVuota").classList.remove("nascosto"); return; }
   const g = $("grigliaLibreria");
-  g.replaceChildren(...libreria.map(d => scheda(d, quando(d.creato), () => apriRicalco({ ...d, giaInLibreria: true }))));
+  g.replaceChildren(...libreria.map(d => scheda(d, d.fonte === "lucide" ? "Disegno pronto" : quando(d.creato), () => apriRicalco(d.fonte === "lucide" ? d : { ...d, giaInLibreria: true }))));
   $("libreriaVuota").textContent = "Ancora nessun disegno. Cerca un soggetto qui sopra.";
   $("libreriaVuota").classList.toggle("nascosto", libreria.length > 0);
 }
@@ -408,7 +429,7 @@ async function mostraArchivio(p) {
   if (p === 0 || !tuttiArchivio) {
     let fatti = [];
     try { fatti = visibili(await caricaLibreria(500, 0)); } catch {}
-    tuttiArchivio = [...fatti, ...PRONTI()];
+    tuttiArchivio = [...visibili(preferiti), ...togliPreferiti([...fatti, ...PRONTI()])];
   }
   const tot = Math.ceil(tuttiArchivio.length / 10);
   paginaArchivio = Math.min(paginaArchivio, Math.max(0, tot - 1));
