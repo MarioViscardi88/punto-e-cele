@@ -232,14 +232,15 @@ function scheda(dis, sottotitolo, alClic) {
   b.append(svgDi(dis, { linea: 2.4 }));
   b.addEventListener("click", alClic);
   const t = document.createElement("b"); t.textContent = dis.titolo;
-  w.append(b, t);
+  const riga = document.createElement("div"); riga.className = "nome"; riga.append(t);
+  w.append(b, riga);
   if (sottotitolo) { const s = document.createElement("small"); s.textContent = sottotitolo; w.append(s); }
   if (dis.id) {
     const x = document.createElement("button");
     x.type = "button"; x.className = "cancella"; x.setAttribute("aria-label", "Cancella " + dis.titolo);
     x.append(icona("trash"));
     x.addEventListener("click", e => { e.stopPropagation(); cancella(dis); });
-    w.append(x);
+    riga.append(x);
   }
   return w;
 }
@@ -253,7 +254,6 @@ async function mostraLibreria() {
   g.replaceChildren(...libreria.map(d => scheda(d, quando(d.creato), () => apriRicalco({ ...d, giaInLibreria: true }))));
   $("libreriaVuota").textContent = "Ancora nessun disegno. Cerca un soggetto qui sopra.";
   $("libreriaVuota").classList.toggle("nascosto", libreria.length > 0);
-  $("apriArchivio").classList.toggle("nascosto", libreria.length < 10);
 }
 
 /* ---------- disegni nuovi: li fa Gemini attraverso il server della libreria ---------- */
@@ -392,19 +392,33 @@ $("scattoWebcam").addEventListener("click", () => {
 });
 
 /* ---------- archivio: tutti i disegni, 10 per pagina, dal più recente ---------- */
-let paginaArchivio = 0;
+let paginaArchivio = 0, tuttiArchivio = null;
+// i ~2000 disegni pronti, con il nome italiano quando c'è
+let _pronti = null;
+const PRONTI = () => _pronti || (_pronti = (window.ICONE || []).map(i => ({
+  titolo: i.it[0] ? i.it[0][0].toUpperCase() + i.it[0].slice(1) : i.n.replace(/-/g, " "),
+  vb: "0 0 24 24", tratti: i.d, fonte: "lucide"
+})));
 async function mostraArchivio(p) {
   paginaArchivio = Math.max(0, p);
   $("archivio").classList.remove("nascosto");
   $("archivio").scrollTop = 0;
   $("archivioVuoto").classList.add("nascosto");
-  let l;
-  try { l = visibili(await caricaLibreria(500, 0)).slice(paginaArchivio * 10, paginaArchivio * 10 + 11); }
-  catch { $("archivioVuoto").textContent = "Non riesco a caricare l'archivio. Riprova tra poco."; $("archivioVuoto").classList.remove("nascosto"); return; }
-  $("grigliaArchivio").replaceChildren(...l.slice(0, 10).map(d => scheda(d, quando(d.creato), () => apriRicalco({ ...d, giaInLibreria: true }))));
+  // prima i disegni fatti (dal più recente), poi tutti i disegni pronti della raccolta
+  if (p === 0 || !tuttiArchivio) {
+    let fatti = [];
+    try { fatti = visibili(await caricaLibreria(500, 0)); } catch {}
+    tuttiArchivio = [...fatti, ...PRONTI()];
+  }
+  const tot = Math.ceil(tuttiArchivio.length / 10);
+  paginaArchivio = Math.min(paginaArchivio, Math.max(0, tot - 1));
+  const l = tuttiArchivio.slice(paginaArchivio * 10, paginaArchivio * 10 + 10);
+  $("grigliaArchivio").replaceChildren(...l.map(d => d.fonte === "lucide"
+    ? scheda(d, "Disegno pronto", () => apriRicalco(d))
+    : scheda(d, quando(d.creato), () => apriRicalco({ ...d, giaInLibreria: true }))));
   $("archPrima").disabled = paginaArchivio === 0;
-  $("archDopo").disabled = l.length <= 10;
-  $("archPagina").textContent = `Pagina ${paginaArchivio + 1}`;
+  $("archDopo").disabled = paginaArchivio >= tot - 1;
+  $("archPagina").textContent = `Pagina ${paginaArchivio + 1} di ${tot}`;
   if (!l.length) { $("archivioVuoto").textContent = "Qui non ci sono altri disegni."; $("archivioVuoto").classList.remove("nascosto"); }
 }
 $("apriArchivio").addEventListener("click", () => mostraArchivio(0));
