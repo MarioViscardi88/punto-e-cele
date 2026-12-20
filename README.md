@@ -4,7 +4,7 @@ Web app open source per il ricamo: scegli un soggetto, l'app lo mostra come dise
 
 - **Cerca o detta** un soggetto (es. «gatto», «barca a vela», «falce e martello»).
 - **Oltre 2.000 disegni pronti**, gratis e senza account (da [Lucide](https://lucide.dev), licenza ISC), resi con un tratto a mano libera. Puoi aggiungere i decorini intorno: stellina, asterisco, puntini.
-- **Disegni su misura con Claude (facoltativo):** chi ha una chiave API di Claude può farsi disegnare qualunque soggetto. La chiave resta nel browser di chi la usa.
+- **Disegni nuovi con Gemini:** se il soggetto non è tra quelli pronti, l'app lo fa disegnare a Gemini (Google), gratis per chi la usa. La chiave Gemini sta solo sul server della libreria (`libreria-cloudflare/`, secret `GEMINI_KEY`, impostata con `wrangler secret put GEMINI_KEY`), con un tetto di 300 disegni nuovi al giorno.
 - **Ricalca:** schermo nero e linea bianca. Regoli la grandezza e lo spessore della linea, e trascini il disegno dove vuoi. Con **OK** lo schermo smette di rispondere al tocco. Per uscire tieni premuto **Fatto** per 3 secondi.
 - **Libreria condivisa:** ogni disegno ricalcato finisce nella libreria comune, con il più recente in alto.
 

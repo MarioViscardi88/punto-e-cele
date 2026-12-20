@@ -6,7 +6,6 @@ const $ = id => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
 const CFG = window.PEC_CONFIG || {};
 const CONDIVISA = !!(CFG.supabaseUrl && CFG.supabaseKey);
-const MODELLO = "claude-sonnet-5-5";
 
 /* ---------- disegni ---------- */
 // un disegno: { id?, titolo, vb: "x y w h", tratti: [d,...], fonte, creato }
@@ -130,7 +129,8 @@ function cerca(q) {
     if (p) punti.push([p, c]);
   }
   punti.sort((a, b) => b[0] - a[0]);
-  return punti.slice(0, 30).map(([, c]) => c.p ? { ...c.p } : {
+  return punti.slice(0, 30).map(([forza, c]) => c.p ? { ...c.p, forza } : {
+    forza,
     titolo: c.i.it[0] ? c.i.it[0][0].toUpperCase() + c.i.it[0].slice(1) : c.i.n.replace(/-/g, " "),
     vb: "0 0 24 24", tratti: c.i.d, fonte: "lucide"
   });
@@ -198,59 +198,42 @@ async function mostraLibreria() {
   $("libreriaVuota").classList.toggle("nascosto", libreria.length > 0);
 }
 
-/* ---------- Claude (facoltativo, chiave dell'utente) ---------- */
-const chiave = () => { try { return localStorage.getItem("pec_chiave") || ""; } catch { return ""; } };
-const PROMPT = s => `Disegna "${s}" come disegno a linea per ricamo, in stile naif.
-Regole di stile:
-- Solo contorni, nessun riempimento, nessun testo. Un solo colore (non indicarlo).
-- Forme semplici e ingenue, come un bel disegno fatto a mano da un adulto per un ricamo: contorni chiusi con angoli arrotondati, pochi dettagli interni (1-4 linee corte: una fascetta, un riflesso, una riga).
-- Se due parti si sovrappongono, quella davanti è intera e la linea di quella dietro si interrompe dove passa sotto.
-- Il soggetto deve essere riconoscibile al primo sguardo.
-- Intorno aggiungi 2-4 decorini piccoli e leggeri: una stellina a 5 punte (contorno), un asterisco, qualche puntino (cerchietto raggio 1.2-1.8), oppure un rametto/spiga se c'entra.
-- Spazio di disegno: viewBox 0 0 100 100, tutto tra 6 e 94. Coordinate con al massimo 1 decimale.
-- Massimo 40 tracciati SVG (attributo d), usa M L C Q A Z.
-Rispondi SOLO con JSON valido, senza altro testo:
-{"titolo":"nome breve in italiano","tratti":["M...","M..."]}`;
-
-async function disegnaConClaude(soggetto) {
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": chiave(), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-    body: JSON.stringify({ model: MODELLO, max_tokens: 6000, messages: [{ role: "user", content: PROMPT(soggetto) }] })
-  });
-  if (r.status === 401) throw new Error("La chiave Claude non è valida.");
-  if (!r.ok) throw new Error("Claude non ha risposto (" + r.status + "). Riprova.");
-  const j = await r.json();
-  const testo = (j.content || []).map(c => c.text || "").join("");
-  const js = JSON.parse(testo.slice(testo.indexOf("{"), testo.lastIndexOf("}") + 1));
-  const tratti = pulisci(js.tratti);
+/* ---------- disegni nuovi: li fa Gemini attraverso il server della libreria ---------- */
+const DISEGNATORE = (CFG.disegnatore || (CFG.supabaseUrl || "").replace(/\/$/, "") + "/disegna");
+async function disegnaNuovo(soggetto) {
+  let r;
+  try {
+    r = await fetch(DISEGNATORE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ soggetto }) });
+  } catch { throw new Error("Non riesco a collegarmi. Controlla la connessione e riprova."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.errore || "Il disegno non è venuto. Riprova.");
+  const tratti = pulisci(j.tratti);
   if (!tratti.length) throw new Error("Il disegno è venuto vuoto. Riprova.");
-  return { titolo: String(js.titolo || soggetto).slice(0, 80), vb: "0 0 100 100", tratti, fonte: "claude", soggetto };
+  return { titolo: String(j.titolo || soggetto).slice(0, 80), vb: "0 0 100 100", tratti, fonte: "gemini", soggetto };
 }
 
 /* ---------- home: ricerca ---------- */
+// forza >= 60: il disegno pronto corrisponde a tutte le parole importanti del soggetto
+const FORTE = 60;
 function mostraRisultati(q) {
-  const ris = cerca(q);
+  const tutti = cerca(q), forti = tutti.filter(d => d.forza >= FORTE);
+  const ris = forti.length ? forti : tutti;
   $("risultati").classList.remove("nascosto");
   $("titoloRisultati").textContent = ris.length ? `Disegni per «${q}»` : `«${q}»`;
   const g = $("grigliaRisultati");
   const schede = ris.map(d => scheda(d, d.fonte === "lucide" ? "disegno pronto" : "", () => apriAnteprima(d)));
-  if (chiave()) {
-    const w = document.createElement("div"); w.className = "scheda";
-    const b = document.createElement("button"); b.type = "button"; b.className = "tela claude";
-    b.textContent = `Fallo disegnare a Claude: «${q}»`;
-    b.addEventListener("click", () => generaEApri(q));
-    w.append(b); schede.unshift(w);
-  }
+  const w = document.createElement("div"); w.className = "scheda";
+  const b = document.createElement("button"); b.type = "button"; b.className = "tela nuovo";
+  b.textContent = `Disegnalo nuovo: «${q}»`;
+  b.addEventListener("click", () => generaEApri(q));
+  w.append(b); schede.unshift(w);
   g.replaceChildren(...schede);
-  const niente = $("nienteRisultati");
-  niente.classList.toggle("nascosto", ris.length > 0);
-  niente.textContent = chiave()
-    ? "Nessun disegno pronto per questa parola: fallo disegnare a Claude, oppure prova con un sinonimo."
-    : "Nessun disegno pronto per questa parola. Prova con un sinonimo (es. «micio» → «gatto»), oppure aggiungi una chiave Claude per farlo disegnare da zero.";
+  $("nienteRisultati").classList.add("nascosto");
   $("risultati").scrollIntoView({ behavior: "smooth", block: "start" });
 }
-$("formCerca").addEventListener("submit", e => { e.preventDefault(); const q = $("soggetto").value.trim(); if (q) { $("soggetto").blur(); mostraRisultati(q); } });
+// se c'è un disegno pronto lo mostra (con «Disegnalo nuovo»), altrimenti lo fa disegnare subito
+function vai(q) { if (cerca(q).some(d => d.forza >= FORTE)) mostraRisultati(q); else generaEApri(q); }
+$("formCerca").addEventListener("submit", e => { e.preventDefault(); const q = $("soggetto").value.trim(); if (q) { $("soggetto").blur(); vai(q); } });
 
 // voce
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -262,16 +245,11 @@ if (SR) {
     rec = new SR(); rec.lang = "it-IT"; rec.interimResults = true;
     mic.classList.add("ascolta");
     rec.onresult = e => { $("soggetto").value = [...e.results].map(r => r[0].transcript).join(" "); if (e.results[e.results.length - 1].isFinal) rec.stop(); };
-    rec.onend = () => { mic.classList.remove("ascolta"); rec = null; const q = $("soggetto").value.trim(); if (q) mostraRisultati(q); };
+    rec.onend = () => { mic.classList.remove("ascolta"); rec = null; const q = $("soggetto").value.trim(); if (q) vai(q); };
     rec.onerror = () => { mic.classList.remove("ascolta"); };
     try { rec.start(); } catch { mic.classList.remove("ascolta"); rec = null; }
   });
 }
-
-// chiave
-$("apriChiave").addEventListener("click", () => { $("pannelloChiave").classList.toggle("nascosto"); $("chiave").value = chiave(); });
-$("salvaChiave").addEventListener("click", () => { try { localStorage.setItem("pec_chiave", $("chiave").value.trim()); } catch {} $("pannelloChiave").classList.add("nascosto"); const q = $("soggetto").value.trim(); if (q) mostraRisultati(q); });
-$("togliChiave").addEventListener("click", () => { try { localStorage.removeItem("pec_chiave"); } catch {} $("chiave").value = ""; $("pannelloChiave").classList.add("nascosto"); });
 
 /* ---------- anteprima ---------- */
 let corrente = null, base = null;
@@ -285,7 +263,7 @@ function apriAnteprima(d) {
   $("titoloAnteprima").textContent = d.titolo;
   $("decorini").checked = false;
   $("rigaDecorini").classList.toggle("nascosto", d.fonte !== "lucide" || !!d.giaInLibreria);
-  $("rifai").classList.toggle("nascosto", d.fonte !== "claude" || !!d.giaInLibreria || !d.soggetto);
+  $("rifai").classList.toggle("nascosto", !["claude", "gemini"].includes(d.fonte) || !!d.giaInLibreria || !d.soggetto);
   $("vaiRicalca").disabled = false;
   disegnaAnteprima();
   $("anteprima").classList.remove("nascosto");
@@ -296,10 +274,10 @@ async function generaEApri(q) {
   $("titoloAnteprima").textContent = q;
   $("rigaDecorini").classList.add("nascosto"); $("rifai").classList.add("nascosto");
   $("vaiRicalca").disabled = true;
-  const st = document.createElement("div"); st.className = "stato"; st.textContent = "Claude sta disegnando…";
+  const st = document.createElement("div"); st.className = "stato"; st.textContent = "Sto disegnando… ci vuole una ventina di secondi";
   $("telaAnteprima").replaceChildren(st);
   $("anteprima").classList.remove("nascosto");
-  try { apriAnteprima(await disegnaConClaude(q)); }
+  try { apriAnteprima(await disegnaNuovo(q)); }
   catch (e) { st.textContent = e.message || "Qualcosa è andato storto. Riprova."; }
 }
 $("decorini").addEventListener("change", disegnaAnteprima);

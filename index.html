@@ -34,15 +34,11 @@ header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:s
 h1{font:400 clamp(44px,8vw,72px)/1 "Patrick Hand",cursive;margin:0;letter-spacing:.5px}
 h1 i{font-style:normal;color:var(--rosso)}
 .sotto{color:var(--tenue);margin:6px 0 0}
-#apriChiave{background:none;color:var(--tenue);padding:0 6px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
 .cerca{margin:26px 0 10px;display:flex;gap:10px;background:var(--bianco);border-radius:999px;padding:8px;box-shadow:0 1px 0 var(--lino2),0 8px 30px -18px #0005}
 .cerca input{flex:1;border:0;background:none;padding:0 16px;font-size:20px;outline:none}
 #mic{width:48px;padding:0;background:var(--lino);color:var(--inchiostro)}
 #mic.ascolta{background:var(--rosso);color:#fff;animation:pulsa 1s infinite alternate}
 @keyframes pulsa{to{transform:scale(1.08)}}
-.chiave{background:var(--bianco);border-radius:var(--r);padding:16px;margin:10px 0;display:grid;gap:10px}
-.chiave input{border:2px solid var(--lino2);border-radius:12px;padding:12px;font-size:16px}
-.chiave p{margin:0;color:var(--tenue);font-size:15px}
 .riga{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 h2{font:400 34px/1.1 "Patrick Hand",cursive;margin:34px 0 12px}
 .griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
@@ -52,7 +48,7 @@ h2{font:400 34px/1.1 "Patrick Hand",cursive;margin:34px 0 12px}
 .scheda{display:grid;gap:6px;text-align:left}
 .scheda b{font-weight:700;font-size:15px;line-height:1.25;overflow-wrap:anywhere}
 .scheda small{color:var(--tenue);font-size:13px;margin-top:-4px}
-.claude{background:var(--rosso);color:#fff;font:400 22px/1.15 "Patrick Hand",cursive;padding:14%;text-align:center}
+.nuovo{background:var(--rosso);color:#fff;font:400 22px/1.15 "Patrick Hand",cursive;padding:14%;text-align:center}
 .vuoto{color:var(--tenue);margin:6px 0}
 .avviso{background:#fff3cd;border-radius:12px;padding:10px 14px;font-size:15px;margin:10px 0}
 footer{margin-top:50px;color:var(--tenue);font-size:14px}
@@ -93,9 +89,8 @@ footer a{color:inherit}
   <header>
     <div>
       <h1>Punto <i>e</i> Cele</h1>
-      <p class="sotto">Scegli un soggetto, appoggia il tessuto sullo schermo e ricalca.</p>
+      <p class="sotto">Scegli il tuo soggetto</p>
     </div>
-    <button id="apriChiave" type="button">Chiave Claude</button>
   </header>
 
   <form class="cerca" id="formCerca" role="search">
@@ -103,12 +98,6 @@ footer a{color:inherit}
     <button id="mic" type="button" class="nascosto" aria-label="Dillo a voce">🎙</button>
     <button type="submit">Cerca</button>
   </form>
-
-  <div class="chiave nascosto" id="pannelloChiave">
-    <p>Facoltativa. Con una chiave API di Claude l'app può disegnare qualunque soggetto, non solo quelli già pronti. La chiave resta solo su questo dispositivo. Si crea su console.anthropic.com e ha un costo a consumo (pochi centesimi a disegno).</p>
-    <input id="chiave" type="password" placeholder="sk-ant-..." autocomplete="off" aria-label="Chiave API Claude">
-    <div class="riga"><button type="button" id="salvaChiave">Salva</button><button type="button" class="chiaro" id="togliChiave">Togli chiave</button></div>
-  </div>
 
   <section id="risultati" class="nascosto">
     <h2 id="titoloRisultati">Risultati</h2>
