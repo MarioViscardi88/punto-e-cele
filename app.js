@@ -360,7 +360,7 @@ function proponi(q) {
   $("risultati").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 $("okDisegna").addEventListener("click", () => daDisegnare && generaEApri(daDisegnare));
-function vai(q) { if (cerca(q).some(d => d.forza >= FORTE)) mostraRisultati(q); else proponi(q); }
+function vai(q) { if (window.PC && PC.attivo()) return PC.cerca(q); if (cerca(q).some(d => d.forza >= FORTE)) mostraRisultati(q); else proponi(q); }
 $("formCerca").addEventListener("submit", e => { e.preventDefault(); const q = $("soggetto").value.trim(); if (q) { $("soggetto").blur(); vai(q); } });
 
 // voce: detta nel campo e poi esegue «poi»
@@ -395,6 +395,7 @@ async function fotoScelta(e) {
   let foto;
   try { foto = await riduciFoto(file); }
   catch { alert("Non riesco ad aprire questa foto. Prova con un'altra."); return; }
+  if (window.PC && PC.attivo()) return PC.daFoto(foto);
   daFotoEApri(foto);
 }
 $("sceltaFoto").addEventListener("change", fotoScelta);
@@ -423,6 +424,7 @@ $("scattoWebcam").addEventListener("click", () => {
   c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
   const foto = c.toDataURL("image/jpeg", 0.85).split(",")[1];
   chiudiWebcam();
+  if (window.PC && PC.attivo()) return PC.daFoto(foto);
   daFotoEApri(foto);
 });
 
@@ -696,4 +698,6 @@ mettiIcone();
 if (CFG.codice) $("linkCodice").href = CFG.codice;
 mostraLibreria();
 setInterval(() => { if (CONDIVISA && !document.hidden && $("ricalco").classList.contains("nascosto")) mostraLibreria(); }, 60000);
+// quello che serve a puntocroce.js
+window.PEC = { $, CFG, quando, urlImmagine, corrente: () => corrente };
 }

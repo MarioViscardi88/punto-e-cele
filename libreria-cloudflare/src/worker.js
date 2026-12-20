@@ -5,6 +5,8 @@
 //   POST /disegna          → disegno nuovo da un soggetto (Gemini, tracciati SVG)
 //   POST /da-foto          → disegno da una foto (Gemini Flash Image, immagine)
 //   GET  /immagine/<id>    → l'immagine di un disegno fatto da foto
+//   POST /punto-croce      → immagine a colori piatti per uno schema a punto croce (da parola, foto o disegno)
+//   GET/POST /rest/v1/schemi → galleria condivisa degli schemi a punto croce accettati
 // Niente modifiche né cancellazioni dall'app: si fanno dal pannello Cloudflare (D1).
 
 const CORS = {
@@ -170,6 +172,99 @@ ${TITOLO_FOTO}` });
   return json({ errore: "Il disegno non è venuto. Riprova." }, 502);
 }
 
+// ---------- schemi a punto croce: Gemini fa un'immagine a colori piatti, l'app la trasforma in quadretti ----------
+const MAX_PC_AL_GIORNO = 80;
+const STILE_PC = n => `Stile: illustrazione piatta tipo adesivo o icona, forme semplici e piene, colori piatti e saturi (al massimo ${n} colori in tutto), contorni scuri netti dove servono, nessuna sfumatura, nessuna ombra, nessuna texture, nessun testo. IMPORTANTE: NON disegnare griglie, quadretti, righe, carta millimetrata, pixel, punti o crocette: solo l'illustrazione pulita su sfondo bianco pieno e uniforme (la griglia del ricamo la aggiunge poi il programma). Soggetto unico, grande e centrato, con un piccolo margine bianco intorno. Formato quadrato. Deve restare riconoscibile anche ridotto a 60x60 quadretti.`;
+
+async function puntoCroce(req, env) {
+  const testo = await req.text();
+  if (testo.length > 3000000) return json({ errore: "L'immagine è troppo grande." }, 413);
+  let c = {};
+  try { c = JSON.parse(testo); } catch {}
+  const soggetto = pulito(c.soggetto, 80), modifica = pulito(c.modifica, 200);
+  const n = Math.min(40, Math.max(2, parseInt(c.colori) || 12));
+  const img64 = s => typeof s === "string" && /^[A-Za-z0-9+/=]{100,}$/.test(s) ? s : "";
+  const foto = img64(c.foto), disegno = img64(c.disegno);
+  if (!soggetto && !foto && !disegno) return json({ errore: "Scrivi un soggetto o scegli una foto." }, 400);
+  if (soggetto.length > 80 || modifica.length > 200) return json({ errore: "Scrivi un testo più breve." }, 400);
+  let prec = null;
+  if (modifica && typeof c.precedente === "string" && /^[a-f0-9-]{36}$/.test(c.precedente)) {
+    const r = await env.DB.prepare("SELECT dati FROM immagini WHERE id = ?").bind(c.precedente).first();
+    if (r) prec = aBase64(new Uint8Array(r.dati));
+  }
+  if (!(await conta(env, "pc:" + new Date().toISOString().slice(0, 10), MAX_PC_AL_GIORNO)))
+    return json({ errore: "Per oggi gli schemi nuovi sono finiti. Riprova domani." }, 429);
+  const parti = [];
+  if (prec) {
+    parti.push({ inline_data: { mime_type: "image/png", data: prec } });
+    parti.push({ text: `Questa è un'illustrazione piatta${soggetto ? ` di "${soggetto}"` : ""}. Richiesta di modifica: "${modifica}". Rifalla applicando la richiesta; se chiede un'immagine diversa o un'altra, rifalla da capo.\n${STILE_PC(n)}\n${TITOLO_FOTO}` });
+  } else if (foto) {
+    parti.push({ inline_data: { mime_type: "image/jpeg", data: foto } });
+    parti.push({ text: `Trasforma il soggetto principale di questa foto in un'illustrazione piatta, rispettando posa, colori e segni particolari. Ignora lo sfondo.${modifica ? `\nIn più: ${modifica}.` : ""}\n${STILE_PC(n)}\n${TITOLO_FOTO}` });
+  } else if (disegno) {
+    parti.push({ inline_data: { mime_type: "image/png", data: disegno } });
+    parti.push({ text: `Questo è un disegno a linea${soggetto ? ` di "${soggetto}"` : ""}. Coloralo come illustrazione piatta: tieni le stesse forme e la stessa composizione, riempi le zone con colori adatti al soggetto, contorni scuri.${modifica ? `\nIn più: ${modifica}.` : ""}\n${STILE_PC(n)}\n${TITOLO_FOTO}` });
+  } else {
+    parti.push({ text: `Disegna "${soggetto}"${modifica ? ` (${modifica})` : ""} come illustrazione piatta da ricamare.\n${STILE_PC(n)}\n${TITOLO_FOTO}` });
+  }
+  for (let tentativo = 0; tentativo < 2; tentativo++) {
+    try {
+      const g = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL_FOTO || MODELLO_FOTO}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_KEY },
+        body: JSON.stringify({ contents: [{ parts: parti }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1" } } }),
+      });
+      if (g.status === 402) return json({ errore: "Il disegnatore è fermo: è finito il credito di Gemini. Va ricaricato su Google AI Studio." }, 503);
+      if (!g.ok) continue;
+      const j = await g.json();
+      const ps = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought);
+      const img = ps.find(p => p.inlineData || p.inline_data);
+      if (!img) continue;
+      const dati = img.inlineData || img.inline_data;
+      const titolo = ps.map(p => p.text || "").join(" ").replace(/[*"«»\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || soggetto || "Schema";
+      const id = crypto.randomUUID();
+      await env.DB.prepare("INSERT INTO immagini (id, tipo, dati, salvata, creato) VALUES (?, ?, ?, 0, ?)")
+        .bind(id, dati.mimeType || dati.mime_type || "image/png", daBase64(dati.data), new Date().toISOString()).run();
+      await env.DB.prepare("DELETE FROM immagini WHERE salvata = 0 AND creato < ?").bind(new Date(Date.now() - 2 * 864e5).toISOString()).run();
+      return json({ titolo, img_id: id });
+    } catch {}
+  }
+  return json({ errore: "Lo schema non è venuto. Riprova." }, 502);
+}
+
+// galleria degli schemi: {titolo, w, h, colori:[numeri DMC], celle: una lettera per quadretto ("." = vuoto), img_id?}
+const CELLE_OK = /^[.A-Za-z0-9]+$/;
+async function schemi(req, env, url) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS schemi (id TEXT PRIMARY KEY, titolo TEXT NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL, colori TEXT NOT NULL, celle TEXT NOT NULL, img_id TEXT, creato TEXT NOT NULL)").run();
+  if (req.method === "GET") {
+    const lim = Math.min(500, Math.max(1, parseInt(url.searchParams.get("limit")) || 500));
+    const off = Math.max(0, parseInt(url.searchParams.get("offset")) || 0);
+    const { results } = await env.DB.prepare("SELECT id, titolo, w, h, colori, celle, img_id, creato FROM schemi ORDER BY creato DESC LIMIT ? OFFSET ?").bind(lim, off).all();
+    return json(results.map(r => ({ ...r, colori: JSON.parse(r.colori), img_id: r.img_id || undefined })));
+  }
+  if (req.method === "POST") {
+    const testo = await req.text();
+    if (testo.length > 300000) return json({ errore: "troppo grande" }, 413);
+    let d; try { d = JSON.parse(testo); } catch { return json({ errore: "json" }, 400); }
+    const titolo = String(d.titolo || "").trim(), w = d.w | 0, h = d.h | 0;
+    const colori = Array.isArray(d.colori) ? d.colori.map(String) : [];
+    if (!titolo || titolo.length > 120) return json({ errore: "titolo" }, 400);
+    if (w < 5 || h < 5 || w > 300 || h > 300) return json({ errore: "misure" }, 400);
+    if (!colori.length || colori.length > 62 || !colori.every(x => /^[A-Za-z0-9]{1,6}$/.test(x))) return json({ errore: "colori" }, 400);
+    if (typeof d.celle !== "string" || d.celle.length !== w * h || !CELLE_OK.test(d.celle)) return json({ errore: "celle" }, 400);
+    let imgId = null;
+    if (typeof d.img_id === "string" && /^[a-f0-9-]{36}$/.test(d.img_id)) {
+      const r = await env.DB.prepare("UPDATE immagini SET salvata = 1 WHERE id = ? RETURNING id").bind(d.img_id).first();
+      if (r) imgId = r.id;
+    }
+    const id = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO schemi (id, titolo, w, h, colori, celle, img_id, creato) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, titolo, w, h, JSON.stringify(colori), d.celle, imgId, new Date().toISOString()).run();
+    return json({ id }, 201);
+  }
+  return json({ errore: "metodo" }, 405);
+}
+
 async function immagine(id, env) {
   if (!/^[a-f0-9-]{36}$/.test(id)) return json({ errore: "non trovato" }, 404);
   const r = await env.DB.prepare("SELECT tipo, dati FROM immagini WHERE id = ?").bind(id).first();
@@ -184,6 +279,8 @@ export default {
     if (url.pathname === "/disegna" && req.method === "POST") return disegna(req, env);
     if (url.pathname === "/da-foto" && req.method === "POST") return daFoto(req, env);
     if (url.pathname.startsWith("/immagine/") && req.method === "GET") return immagine(url.pathname.slice(10), env);
+    if (url.pathname === "/punto-croce" && req.method === "POST") return puntoCroce(req, env);
+    if (url.pathname === "/rest/v1/schemi") return schemi(req, env, url);
     if (url.pathname !== "/rest/v1/disegni") return json({ errore: "non trovato" }, 404);
 
     if (req.method === "GET") {
