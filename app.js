@@ -80,11 +80,13 @@ function svgFoto(dis, sfuma = 0.35, ripido = false) {
   const id = "pf" + (++nFiltri);
   s.dataset.foto = id;
   s.innerHTML = `<defs><filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
-    <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -0.333 -0.333 -0.333 0 1"/>
+    <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -0.333 -0.333 -0.333 1 0"/>
     <feComponentTransfer><feFuncA type="linear" slope="1.25" intercept="-0.25"/></feComponentTransfer>
     <feGaussianBlur stdDeviation="${sfuma}"/>
     <feComponentTransfer><feFuncA type="linear" slope="${ripido ? 14 : 5}" intercept="${ripido ? -1.4 : -0.2}"/></feComponentTransfer>
-  </filter></defs><image x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid meet" filter="url(#${id})"/>`;
+  </filter><clipPath id="${id}c"><rect x="2" y="2" width="96" height="96"/></clipPath></defs>
+  <g clip-path="url(#${id}c)"><image x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid meet" filter="url(#${id})"/></g>`;
+  // il ritaglio toglie il bordino che Safari disegna attorno all'immagine
   const im = s.querySelector("image");
   im.style.opacity = "0";   // finché non è caricata, così non si vede un attimo il riquadro bianco
   im.addEventListener("load", () => im.style.opacity = "", { once: true });
