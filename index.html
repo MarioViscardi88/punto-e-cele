@@ -62,8 +62,9 @@ h2{font:400 34px/1.1 "Patrick Hand",cursive;margin:34px 0 12px}
 .tela svg{width:100%;height:100%;overflow:visible}
 .tela svg path{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}
 .scheda{display:grid;gap:6px;text-align:left;position:relative}
-.scheda .nome{display:flex;align-items:flex-start;gap:4px;justify-content:space-between}
-.scheda .tasti{display:flex;flex:none;margin:-5px -6px 0 0}
+.scheda .nome{display:flex;align-items:center;gap:4px;justify-content:space-between;height:2.5em;font-size:15px}
+.scheda .nome b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:normal;word-break:break-word}
+.scheda .tasti{display:flex;flex:none;margin-right:-6px}
 .scheda .cuore{flex:none;width:32px;min-height:32px;height:32px;padding:0;background:none;color:var(--tenue);display:grid;place-items:center}
 .scheda .cuore svg.icona{width:19px;height:19px}
 .scheda .cuore.si{color:var(--rosso)}
@@ -71,7 +72,7 @@ h2{font:400 34px/1.1 "Patrick Hand",cursive;margin:34px 0 12px}
 .scheda .cancella{flex:none;width:32px;min-height:32px;height:32px;padding:0;background:none;color:var(--tenue);display:grid;place-items:center}
 .scheda .cancella svg.icona{width:19px;height:19px}
 .scheda b{font-weight:700;font-size:15px;line-height:1.25;overflow-wrap:anywhere}
-.scheda small{color:var(--tenue);font-size:13px;margin-top:-4px}
+.scheda small{color:var(--tenue);font-size:13px;margin-top:-2px}
 .nuovo{background:var(--rosso);color:#fff;font:400 22px/1.15 "Patrick Hand",cursive;padding:14%;text-align:center}
 .vuoto{color:var(--tenue);margin:6px 0}
 .avviso{background:#fff3cd;border-radius:12px;padding:10px 14px;font-size:15px;margin:10px 0}
