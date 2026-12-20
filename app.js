@@ -512,8 +512,7 @@ async function produci(titolo, messaggio, fai, secondi = 20) {
   $("anteprima").scrollTop = 0;
   try {
     const d = await fai();
-    apriAnteprima({ ...d, giaInLibreria: !!d.id });   // il server l'ha già messo nella galleria
-    mostraLibreria();
+    apriAnteprima({ ...d, giaInLibreria: false });   // in galleria solo quando si sceglie «Ricalca»
   } catch (e) {
     ferma();
     st.textContent = e.message || "Qualcosa è andato storto. Riprova.";
@@ -541,8 +540,24 @@ $("formModifica").addEventListener("submit", e => { e.preventDefault(); chiediMo
 document.querySelectorAll("#suggerimenti button").forEach(b => b.addEventListener("click", () => chiediModifica(b.dataset.m)));
 dettatura($("micModifica"), $("modifica"), chiediModifica);
 $("indietro").addEventListener("click", () => $("anteprima").classList.add("nascosto"));
-$("vaiRicalca").addEventListener("click", () => corrente && apriRicalco(corrente));
-$("telaAnteprima").addEventListener("click", () => corrente && apriRicalco(corrente));
+// «Ricalca»: il disegno è accettato, va nella galleria condivisa e si apre il ricalco
+function ricalcaAccettato() {
+  if (!corrente || lavoro) return;
+  const d = corrente;
+  if (!d.giaInLibreria) {
+    d.giaInLibreria = true;
+    salvaInLibreria(d).then(mostraLibreria).catch(() => { d.giaInLibreria = false; });
+  }
+  apriRicalco(d);
+}
+$("vaiRicalca").addEventListener("click", ricalcaAccettato);
+$("telaAnteprima").addEventListener("click", ricalcaAccettato);
+// «Scarta»: il disegno non viene salvato da nessuna parte
+$("scarta").addEventListener("click", () => {
+  if (lavoro) return;
+  base = corrente = null;
+  $("anteprima").classList.add("nascosto");
+});
 
 /* ---------- ricalco ---------- */
 let svgR = null, pos = { x: 0, y: 0 }, scala = 0.7, bloccato = false, wake = null;

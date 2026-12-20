@@ -85,7 +85,7 @@ async function disegna(req, env) {
       const tratti = (Array.isArray(d.tratti) ? d.tratti : []).filter(t => typeof t === "string" && D_OK.test(t)).slice(0, 120);
       if (!tratti.length) continue;
       const nuovo = { titolo: String(d.titolo || soggetto).slice(0, 80), vb: "0 0 100 100", tratti, fonte: "gemini" };
-      return json({ ...nuovo, id: await inGalleria(env, nuovo) });
+      return json(nuovo);   // in galleria va solo se l'utente lo ricalca (POST /rest/v1/disegni)
     } catch {}
   }
   return json({ errore: "Il disegno non è venuto. Riprova." }, 502);
@@ -157,12 +157,12 @@ ${TITOLO_FOTO}` });
       const titolo = ps.map(p => p.text || "").join(" ").replace(/[*"«»\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Dalla foto";
       const id = crypto.randomUUID();
       await env.DB.prepare("CREATE TABLE IF NOT EXISTS immagini (id TEXT PRIMARY KEY, tipo TEXT NOT NULL, dati BLOB NOT NULL, salvata INTEGER NOT NULL DEFAULT 0, creato TEXT NOT NULL)").run();
-      await env.DB.prepare("INSERT INTO immagini (id, tipo, dati, salvata, creato) VALUES (?, ?, ?, 1, ?)")
+      await env.DB.prepare("INSERT INTO immagini (id, tipo, dati, salvata, creato) VALUES (?, ?, ?, 0, ?)")
         .bind(id, dati.mimeType || dati.mime_type || "image/png", daBase64(dati.data), new Date().toISOString()).run();
       // le immagini mai salvate in libreria si tolgono dopo 2 giorni
       await env.DB.prepare("DELETE FROM immagini WHERE salvata = 0 AND creato < ?").bind(new Date(Date.now() - 2 * 864e5).toISOString()).run();
       const nuovo = { titolo, vb: "0 0 100 100", tratti: [], fonte: "foto", img_id: id };
-      return json({ ...nuovo, id: await inGalleria(env, nuovo) });
+      return json(nuovo);   // in galleria va solo se l'utente lo ricalca (POST /rest/v1/disegni)
     } catch {}
   }
   return json({ errore: "Il disegno non è venuto. Riprova." }, 502);
