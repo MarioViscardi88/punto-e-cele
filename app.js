@@ -379,7 +379,12 @@ function chiudiRicalco() {
 $("annulla").addEventListener("click", chiudiRicalco);
 
 // blocco del touch
-const ferma = e => { if (bloccato && e.target !== $("fatto") && !$("fatto").contains(e.target)) e.preventDefault(); };
+// nel ricalco il pizzico deve cambiare la grandezza del disegno, non fare lo zoom della pagina di Safari
+const inRicalco = () => !$("ricalco").classList.contains("nascosto");
+const ferma = e => {
+  if (bloccato && e.target !== $("fatto") && !$("fatto").contains(e.target)) e.preventDefault();
+  else if (inRicalco() && (e.type.startsWith("gesture") || e.type === "dblclick" || (e.touches && e.touches.length > 1))) e.preventDefault();
+};
 for (const ev of ["touchstart", "touchmove", "touchend", "gesturestart", "gesturechange", "contextmenu", "dblclick", "wheel"])
   document.addEventListener(ev, ferma, { passive: false, capture: true });
 
