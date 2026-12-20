@@ -78,6 +78,7 @@ async function disegna(req, env) {
         headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_KEY },
         body: JSON.stringify({ contents: [{ parts: [{ text: testoPrompt }] }], generationConfig: { responseMimeType: "application/json" } }),
       });
+      if (g.status === 402) return json({ errore: "Il disegnatore è fermo: è finito il credito di Gemini. Va ricaricato su Google AI Studio." }, 503);
       if (!g.ok) continue;
       const j = await g.json();
       const testo = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
@@ -148,6 +149,7 @@ ${TITOLO_FOTO}` });
         headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_KEY },
         body: JSON.stringify({ contents: [{ parts: parti }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1" } } }),
       });
+      if (g.status === 402) return json({ errore: "Il disegnatore è fermo: è finito il credito di Gemini. Va ricaricato su Google AI Studio." }, 503);
       if (!g.ok) continue;
       const j = await g.json();
       const ps = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought);
