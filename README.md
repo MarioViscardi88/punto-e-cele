@@ -11,7 +11,20 @@ Web app open source per il ricamo: scegli un soggetto, l'app lo mostra come dise
 - **Ricalca:** schermo nero e linea bianca. Un dito sposta il disegno, due dita lo ingrandiscono o rimpiccioliscono; il cursore regola lo spessore della linea. Con **OK** lo schermo smette di rispondere a un dito, ma con due dita (appoggiate insieme) puoi ancora cambiare la grandezza: il palmo appoggiato mentre ricalchi non la cambia. Per uscire tieni premuto **Fatto** per 3 secondi.
 - **Libreria condivisa:** ogni disegno ricalcato finisce nella libreria comune, con il più recente in alto.
 
-Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `icone.js`, `config.js`.
+### Punto croce
+L'interruttore in alto passa da **Ricalco** a **Punto croce**.
+- **Da dove nasce uno schema:** da una parola, da una foto o da un disegno del ricalco. Il tasto «Fanne un punto croce» offre due versioni: colorata da Gemini come i classici, oppure a un colore che segue le linee.
+- **Come si fa lo schema:** Gemini disegna un'illustrazione a colori piatti, al massimo 80 al giorno. Poi è l'app a trasformarla in quadretti, scegliendo i colori più vicini tra i 428 fili DMC; accanto a ognuno mette l'Anchor più simile. Si regolano:
+  - colori, da 2 a 40;
+  - larghezza in quadretti o in cm;
+  - tessuto: Aida 11/14/16/18 o lino 28/32/36 su 2 fili.
+- **Sullo schermo:** quadretti colorati, simboli o tutti e due. Righe e colonne sono numerate ogni 10. Due dita ingrandiscono. Un tocco segna un punto come fatto: i segni restano su quel dispositivo.
+- **A mano:** in «Modifica» scegli un filo o la gomma nella legenda e tocchi i quadretti. Le modifiche si possono chiedere anche a parole.
+- **Stampa / PDF:** la prima pagina ha legenda e miniatura, poi la griglia è divisa in pagine A4 con i simboli.
+- **Galleria degli schemi:** uno schema entra nella galleria comune solo con «Salva schema». «Scarta» lo butta via.
+- I colori dei fili sono indicativi: vengono da [sharlagelfand/dmc](https://github.com/sharlagelfand/dmc) (dati di adrianj/CrossStitchCreator) e da [hypercompetent/xstitch](https://github.com/hypercompetent/xstitch). Ogni schermo li mostra un po' diversi.
+
+Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `puntocroce.js`, `fili.js`, `icone.js`, `config.js`.
 
 ## Metterla online
 
