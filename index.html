@@ -36,7 +36,7 @@ h1 i{font-style:normal;color:var(--rosso)}
 .sotto{color:var(--tenue);margin:6px 0 0}
 .cerca{margin:26px 0 10px;display:flex;gap:10px;background:var(--bianco);border-radius:999px;padding:8px;box-shadow:0 1px 0 var(--lino2),0 8px 30px -18px #0005}
 .cerca input{flex:1;min-width:0;border:0;background:none;padding:0 16px;font-size:20px;outline:none}
-#mic,#micModifica{width:48px;padding:0;background:var(--lino);color:var(--inchiostro)}
+#mic,#micModifica,#foto{width:44px;flex:none;padding:0;background:var(--lino);color:var(--inchiostro)}
 #mic.ascolta,#micModifica.ascolta{background:var(--rosso);color:#fff;animation:pulsa 1s infinite alternate}
 @keyframes pulsa{to{transform:scale(1.08)}}
 .riga{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -98,8 +98,10 @@ footer a{color:inherit}
   </header>
 
   <form class="cerca" id="formCerca" role="search">
-    <input id="soggetto" type="search" placeholder="Cosa vuoi ricamare? es. gatto, bicicletta" autocomplete="off" aria-label="Soggetto da disegnare">
+    <input id="soggetto" type="search" placeholder="Cosa vuoi ricamare?" autocomplete="off" aria-label="Soggetto da disegnare">
     <button id="mic" type="button" class="nascosto" aria-label="Dillo a voce">🎙</button>
+    <button id="foto" type="button" aria-label="Da una foto">📷</button>
+    <input id="sceltaFoto" type="file" accept="image/*" hidden>
     <button type="submit">Cerca</button>
   </form>
 

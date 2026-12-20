@@ -2,6 +2,9 @@
 // Risponde come la REST di Supabase usata da app.js:
 //   GET  /rest/v1/disegni  → elenco, più recente in alto (max 500)
 //   POST /rest/v1/disegni  → aggiunge un disegno
+//   POST /disegna          → disegno nuovo da un soggetto (Gemini, tracciati SVG)
+//   POST /da-foto          → disegno da una foto (Gemini Flash Image, immagine)
+//   GET  /immagine/<id>    → l'immagine di un disegno fatto da foto
 // Niente modifiche né cancellazioni dall'app: si fanno dal pannello Cloudflare (D1).
 
 const CORS = {
@@ -39,6 +42,14 @@ Richiesta di modifica: "${modifica}"
 Ridisegnalo applicando la richiesta. Se chiede un disegno diverso, nuovo o un altro, fai un disegno completamente nuovo dello stesso soggetto, senza ripartire da questo; altrimenti tieni quello che va bene e cambia solo ciò che serve.
 ` + PROMPT(s).slice(PROMPT(s).indexOf("Regole di stile:"));
 
+// ogni disegno nuovo (da parola o da foto) entra subito nella galleria condivisa
+async function inGalleria(env, d) {
+  const id = crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO disegni (id, titolo, vb, tratti, fonte, creato, img_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, d.titolo, d.vb, JSON.stringify(d.tratti), d.fonte, new Date().toISOString(), d.img_id || null).run();
+  return id;
+}
+
 const pulito = (x, max) => String(x || "").replace(/["\n\r`]/g, " ").trim().slice(0, max + 1);
 
 async function disegna(req, env) {
@@ -73,10 +84,95 @@ async function disegna(req, env) {
       const d = JSON.parse(testo.slice(testo.indexOf("{"), testo.lastIndexOf("}") + 1));
       const tratti = (Array.isArray(d.tratti) ? d.tratti : []).filter(t => typeof t === "string" && D_OK.test(t)).slice(0, 120);
       if (!tratti.length) continue;
-      return json({ titolo: String(d.titolo || soggetto).slice(0, 80), vb: "0 0 100 100", tratti, fonte: "gemini" });
+      const nuovo = { titolo: String(d.titolo || soggetto).slice(0, 80), vb: "0 0 100 100", tratti, fonte: "gemini" };
+      return json({ ...nuovo, id: await inGalleria(env, nuovo) });
     } catch {}
   }
   return json({ errore: "Il disegno non è venuto. Riprova." }, 502);
+}
+
+// ---------- disegni da foto con Gemini Flash Image ----------
+const MAX_FOTO_AL_GIORNO = 50; // le immagini costano: tetto più basso
+const MODELLO_FOTO = "gemini-3.1-flash-image";
+const STILE_FOTO = `Linee nere continue e pulite, tutte dello stesso spessore medio, su sfondo bianco pieno. Solo contorni: nessun riempimento, nessuna ombra, nessun grigio, nessun testo nell'immagine.
+Rispetta la posa, le proporzioni, l'espressione e i segni particolari (macchie, motivi, colori resi come linee di confine tra le zone). Ignora lo sfondo.
+Forme semplici e ingenue, pochi dettagli, come un bel disegno fatto a mano da un adulto per un ricamo. Intorno 2-3 decorini piccoli: una stellina, qualche puntino. Formato quadrato, soggetto centrato con margine intorno.`;
+const TITOLO_FOTO = `Prima dell'immagine scrivi solo un titolo brevissimo in italiano per il disegno (massimo 4 parole, senza virgolette).`;
+
+const daBase64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const aBase64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+
+async function conta(env, chiave, max) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS uso (giorno TEXT PRIMARY KEY, n INTEGER NOT NULL)").run();
+  const r = await env.DB.prepare(
+    "INSERT INTO uso (giorno, n) VALUES (?, 1) ON CONFLICT(giorno) DO UPDATE SET n = n + 1 RETURNING n"
+  ).bind(chiave).first();
+  return r.n <= max;
+}
+
+async function daFoto(req, env) {
+  const testo = await req.text();
+  if (testo.length > 3000000) return json({ errore: "La foto è troppo grande." }, 413);
+  let c = {};
+  try { c = JSON.parse(testo); } catch {}
+  const foto = String(c.foto || "");
+  if (!/^[A-Za-z0-9+/=]{100,}$/.test(foto)) return json({ errore: "Manca la foto." }, 400);
+  const modifica = pulito(c.modifica, 200);
+  if (modifica.length > 200) return json({ errore: "Scrivi una richiesta più breve." }, 400);
+  let prec = null;
+  if (modifica && typeof c.precedente === "string" && /^[a-f0-9-]{36}$/.test(c.precedente)) {
+    const r = await env.DB.prepare("SELECT dati FROM immagini WHERE id = ?").bind(c.precedente).first();
+    if (r) prec = aBase64(new Uint8Array(r.dati));
+  }
+  const giorno = new Date().toISOString().slice(0, 10);
+  if (!(await conta(env, "foto:" + giorno, MAX_FOTO_AL_GIORNO)))
+    return json({ errore: "Per oggi i disegni da foto sono finiti. Riprova domani." }, 429);
+
+  const parti = [{ inline_data: { mime_type: "image/jpeg", data: foto } }];
+  if (prec) {
+    parti.push({ inline_data: { mime_type: "image/png", data: prec } });
+    parti.push({ text: `La prima immagine è la foto originale, la seconda è il disegno a linea per ricamo fatto da quella foto.
+Richiesta di modifica: "${modifica}".
+Rifai il disegno applicando la richiesta. Se chiede un disegno diverso, nuovo o un altro, rifallo da capo dalla foto; altrimenti tieni quello che va bene e cambia solo ciò che serve.
+${STILE_FOTO}
+${TITOLO_FOTO}` });
+  } else {
+    parti.push({ text: `Ridisegna il soggetto principale di questa foto come disegno a linea per ricamo, in stile naif.${modifica ? `\nIn più: ${modifica}.` : ""}
+${STILE_FOTO}
+${TITOLO_FOTO}` });
+  }
+  for (let tentativo = 0; tentativo < 2; tentativo++) {
+    try {
+      const g = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL_FOTO || MODELLO_FOTO}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_KEY },
+        body: JSON.stringify({ contents: [{ parts: parti }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1" } } }),
+      });
+      if (!g.ok) continue;
+      const j = await g.json();
+      const ps = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought);
+      const img = ps.find(p => p.inlineData || p.inline_data);
+      if (!img) continue;
+      const dati = img.inlineData || img.inline_data;
+      const titolo = ps.map(p => p.text || "").join(" ").replace(/[*"«»\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Dalla foto";
+      const id = crypto.randomUUID();
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS immagini (id TEXT PRIMARY KEY, tipo TEXT NOT NULL, dati BLOB NOT NULL, salvata INTEGER NOT NULL DEFAULT 0, creato TEXT NOT NULL)").run();
+      await env.DB.prepare("INSERT INTO immagini (id, tipo, dati, salvata, creato) VALUES (?, ?, ?, 1, ?)")
+        .bind(id, dati.mimeType || dati.mime_type || "image/png", daBase64(dati.data), new Date().toISOString()).run();
+      // le immagini mai salvate in libreria si tolgono dopo 2 giorni
+      await env.DB.prepare("DELETE FROM immagini WHERE salvata = 0 AND creato < ?").bind(new Date(Date.now() - 2 * 864e5).toISOString()).run();
+      const nuovo = { titolo, vb: "0 0 100 100", tratti: [], fonte: "foto", img_id: id };
+      return json({ ...nuovo, id: await inGalleria(env, nuovo) });
+    } catch {}
+  }
+  return json({ errore: "Il disegno non è venuto. Riprova." }, 502);
+}
+
+async function immagine(id, env) {
+  if (!/^[a-f0-9-]{36}$/.test(id)) return json({ errore: "non trovato" }, 404);
+  const r = await env.DB.prepare("SELECT tipo, dati FROM immagini WHERE id = ?").bind(id).first();
+  if (!r) return json({ errore: "non trovato" }, 404);
+  return new Response(new Uint8Array(r.dati), { headers: { ...CORS, "Content-Type": r.tipo, "Cache-Control": "public, max-age=31536000, immutable" } });
 }
 
 export default {
@@ -84,13 +180,15 @@ export default {
     const url = new URL(req.url);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (url.pathname === "/disegna" && req.method === "POST") return disegna(req, env);
+    if (url.pathname === "/da-foto" && req.method === "POST") return daFoto(req, env);
+    if (url.pathname.startsWith("/immagine/") && req.method === "GET") return immagine(url.pathname.slice(10), env);
     if (url.pathname !== "/rest/v1/disegni") return json({ errore: "non trovato" }, 404);
 
     if (req.method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT id, titolo, vb, tratti, fonte, creato FROM disegni ORDER BY creato DESC LIMIT 500"
+        "SELECT id, titolo, vb, tratti, fonte, creato, img_id FROM disegni ORDER BY creato DESC LIMIT 500"
       ).all();
-      return json(results.map(r => ({ ...r, tratti: JSON.parse(r.tratti) })));
+      return json(results.map(r => { const { img_id, ...x } = r; return { ...x, tratti: JSON.parse(r.tratti), ...(img_id ? { img_id } : {}) }; }));
     }
 
     if (req.method === "POST") {
@@ -102,12 +200,18 @@ export default {
       const fonte = String(d.fonte || "");
       if (!titolo || titolo.length > 120) return json({ errore: "titolo" }, 400);
       if (typeof d.vb !== "string" || !VB.test(d.vb)) return json({ errore: "vb" }, 400);
-      if (!Array.isArray(d.tratti) || !d.tratti.length || !d.tratti.every(t => typeof t === "string"))
+      // disegno da foto: niente tratti, solo l'immagine già sul server
+      let imgId = null;
+      if (typeof d.img_id === "string" && /^[a-f0-9-]{36}$/.test(d.img_id)) {
+        const r = await env.DB.prepare("UPDATE immagini SET salvata = 1 WHERE id = ? RETURNING id").bind(d.img_id).first();
+        if (!r) return json({ errore: "immagine" }, 400);
+        imgId = r.id; d.tratti = [];
+      } else if (!Array.isArray(d.tratti) || !d.tratti.length || !d.tratti.every(t => typeof t === "string"))
         return json({ errore: "tratti" }, 400);
       if (fonte.length >= 40) return json({ errore: "fonte" }, 400);
       await env.DB.prepare(
-        "INSERT INTO disegni (id, titolo, vb, tratti, fonte, creato) VALUES (?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), titolo, d.vb, JSON.stringify(d.tratti), fonte, new Date().toISOString()).run();
+        "INSERT INTO disegni (id, titolo, vb, tratti, fonte, creato, img_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(crypto.randomUUID(), titolo, d.vb, JSON.stringify(d.tratti), fonte, new Date().toISOString(), imgId).run();
       return new Response(null, { status: 201, headers: CORS });
     }
 

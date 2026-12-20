@@ -53,7 +53,33 @@ function aMano(d, lato) {
   return out;
 }
 
+// disegni da foto: sono immagini con linee nere su bianco; un filtro le rende linee bianche su trasparente
+// (e nel ricalco le ingrossa o assottiglia con il cursore «Linea»)
+const BASE_SERVER = (CFG.supabaseUrl || "").replace(/\/$/, "");
+const urlImmagine = d => d.img || (d.img_id ? BASE_SERVER + "/immagine/" + d.img_id : "");
+const LINEA_FOTO = 0.35; // spessore delle linee nell'immagine, in centesimi del lato
+// bianco dove l'immagine è scura; poi una sfumatura (ingrossa) ritagliata netta (bordi puliti, niente grigio)
+let nFiltri = 0;
+function svgFoto(dis, sfuma = 0.35) {
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", "0 0 100 100");
+  s.setAttribute("aria-hidden", "true");
+  const id = "pf" + (++nFiltri);
+  s.dataset.foto = id;
+  s.innerHTML = `<defs><filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+    <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -0.333 -0.333 -0.333 0 1"/>
+    <feComponentTransfer><feFuncA type="linear" slope="1.25" intercept="-0.25"/></feComponentTransfer>
+    <feGaussianBlur stdDeviation="${sfuma}"/>
+    <feComponentTransfer><feFuncA type="linear" slope="14" intercept="-1.4"/></feComponentTransfer>
+  </filter></defs><image x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid meet" filter="url(#${id})"/>`;
+  const im = s.querySelector("image");
+  im.style.opacity = "0";   // finché non è caricata, così non si vede un attimo il riquadro bianco
+  im.addEventListener("load", () => im.style.opacity = "", { once: true });
+  im.setAttribute("href", urlImmagine(dis));
+  return s;
+}
 function svgDi(dis, opz = {}) {
+  if (dis.img_id || dis.img) return svgFoto(dis, opz.linea ? opz.linea * 0.15 : 0.35);
   const s = document.createElementNS(NS, "svg");
   const vb = VB_OK.test(dis.vb || "") ? dis.vb : "0 0 24 24";
   s.setAttribute("viewBox", vb);
@@ -152,12 +178,12 @@ async function caricaLibreria() {
     }
     return l;
   }
-  const r = await fetch(SB + "?select=id,titolo,vb,tratti,fonte,creato&order=creato.desc&limit=500", { headers: sbHead });
+  const r = await fetch(SB + "?select=id,titolo,vb,tratti,fonte,creato,img_id&order=creato.desc&limit=500", { headers: sbHead });
   if (!r.ok) throw new Error("libreria " + r.status);
   return r.json();
 }
 async function salvaInLibreria(dis) {
-  const riga = { titolo: String(dis.titolo).slice(0, 120), vb: dis.vb, tratti: pulisci(dis.tratti), fonte: dis.fonte || "" };
+  const riga = { titolo: String(dis.titolo).slice(0, 120), vb: dis.vb, tratti: pulisci(dis.tratti), fonte: dis.fonte || "", ...(dis.img_id ? { img_id: dis.img_id } : {}) };
   if (!CONDIVISA) {
     const l = leggiLocale();
     l.unshift({ ...riga, id: "locale-" + Date.now(), creato: new Date().toISOString() });
@@ -210,7 +236,29 @@ async function disegnaNuovo(soggetto, modifica = "", precedente = null) {
   if (!r.ok) throw new Error(j.errore || "Il disegno non è venuto. Riprova.");
   const tratti = pulisci(j.tratti);
   if (!tratti.length) throw new Error("Il disegno è venuto vuoto. Riprova.");
-  return { titolo: String(j.titolo || soggetto).slice(0, 80), vb: "0 0 100 100", tratti, fonte: "gemini", soggetto };
+  return { id: j.id, titolo: String(j.titolo || soggetto).slice(0, 80), vb: "0 0 100 100", tratti, fonte: "gemini", soggetto };
+}
+
+// foto → disegno: la foto viene rimpicciolita qui (max 1024 px) e mandata al server, che la fa ridisegnare a Gemini
+async function riduciFoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+async function disegnaDaFoto(foto, modifica = "", precedente = null) {
+  let r;
+  try {
+    r = await fetch(BASE_SERVER + "/da-foto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ foto, modifica, precedente: precedente?.img_id || null }) });
+  } catch { throw new Error("Non riesco a collegarmi. Controlla la connessione e riprova."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.img_id) throw new Error(j.errore || "Il disegno non è venuto. Riprova.");
+  return { id: j.id, titolo: String(j.titolo || "Dalla foto").slice(0, 80), vb: "0 0 100 100", tratti: [], img_id: j.img_id, fonte: "foto", foto };
 }
 
 /* ---------- home: ricerca ---------- */
@@ -266,6 +314,18 @@ function dettatura(mic, campo, poi) {
 }
 dettatura($("mic"), $("soggetto"), vai);
 
+// 📷 foto: scatta o scegli una foto e la fa diventare un disegno
+$("foto").addEventListener("click", () => $("sceltaFoto").click());
+$("sceltaFoto").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  let foto;
+  try { foto = await riduciFoto(file); }
+  catch { alert("Non riesco ad aprire questa foto. Prova con un'altra."); return; }
+  daFotoEApri(foto);
+});
+
 /* ---------- anteprima dei disegni nuovi: si ricalcano o si chiedono modifiche ---------- */
 let corrente = null, base = null, lavoro = false;
 function apriAnteprima(d) {
@@ -277,30 +337,42 @@ function apriAnteprima(d) {
   $("anteprima").classList.remove("nascosto");
   $("anteprima").scrollTop = 0;
 }
-async function generaEApri(q, modifica = "", precedente = null) {
+async function produci(titolo, messaggio, fai) {
   if (lavoro) return;
   lavoro = true;
   const prima = base;
   base = corrente = null;
-  if (!precedente) $("titoloAnteprima").textContent = q;
+  if (titolo) $("titoloAnteprima").textContent = titolo;
   $("vaiRicalca").disabled = true;
-  const st = document.createElement("div"); st.className = "stato";
-  st.textContent = modifica ? "Lo sto cambiando… ci vuole una ventina di secondi" : "Sto disegnando… ci vuole una ventina di secondi";
+  const st = document.createElement("div"); st.className = "stato"; st.textContent = messaggio;
   $("telaAnteprima").replaceChildren(st);
   $("anteprima").classList.remove("nascosto");
   $("anteprima").scrollTop = 0;
-  try { apriAnteprima({ ...(await disegnaNuovo(q, modifica, precedente)), soggetto: q }); }
-  catch (e) {
+  try {
+    const d = await fai();
+    apriAnteprima({ ...d, giaInLibreria: !!d.id });   // il server l'ha già messo nella galleria
+    mostraLibreria();
+  } catch (e) {
     st.textContent = e.message || "Qualcosa è andato storto. Riprova.";
     if (prima) { base = corrente = prima; $("vaiRicalca").disabled = false; setTimeout(() => { if (base === prima) apriAnteprima(prima); }, 2500); }
   }
   finally { lavoro = false; }
 }
+const generaEApri = (q, modifica = "", precedente = null) => produci(
+  precedente ? "" : q,
+  modifica ? "Lo sto cambiando… ci vuole una ventina di secondi" : "Sto disegnando… ci vuole una ventina di secondi",
+  async () => ({ ...(await disegnaNuovo(q, modifica, precedente)), soggetto: q }));
+const daFotoEApri = (foto, modifica = "", precedente = null) => produci(
+  precedente ? "" : "La tua foto",
+  modifica ? "Lo sto cambiando… una decina di secondi" : "Sto disegnando la tua foto… una decina di secondi",
+  () => disegnaDaFoto(foto, modifica, precedente));
 function chiediModifica(richiesta) {
   richiesta = richiesta.trim();
   if (!richiesta || !base) return;
   $("modifica").blur();
-  generaEApri(base.soggetto || base.titolo, richiesta, base);
+  if (base.fonte === "foto" && base.foto) daFotoEApri(base.foto, richiesta, base);
+  else if (base.fonte === "foto") $("modifica").placeholder = "Per cambiarlo serve di nuovo la foto 📷";
+  else generaEApri(base.soggetto || base.titolo, richiesta, base);
 }
 $("formModifica").addEventListener("submit", e => { e.preventDefault(); chiediModifica($("modifica").value); });
 document.querySelectorAll("#suggerimenti button").forEach(b => b.addEventListener("click", () => chiediModifica(b.dataset.m)));
@@ -317,6 +389,11 @@ function aggiornaR() {
   svgR.style.width = svgR.style.height = lato + "px";
   svgR.style.transform = `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))`;
   svgR.querySelectorAll("path").forEach(p => p.style.strokeWidth = $("spessore").value + "px");
+  const f = svgR.dataset.foto;
+  if (f) {   // disegno da foto: la sfumatura porta la linea dell'immagine circa allo spessore scelto in px
+    const manca = Math.max(0, +$("spessore").value - LINEA_FOTO * lato / 100);
+    svgR.querySelector(`#${f} feGaussianBlur`).setAttribute("stdDeviation", (0.12 + Math.min(manca, 7) * 0.12 * 100 / lato).toFixed(3));
+  }
 }
 function apriRicalco(d) {
   if (d !== corrente) base = d;
