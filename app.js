@@ -212,6 +212,17 @@ const quando = iso => {
   return isNaN(d) ? "" : d.toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" }) + ", " + d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
 };
 
+// disegni cancellati: spariscono solo su questo telefono/iPad (restano nella galleria per gli altri)
+const nascosti = new Set(JSON.parse(localStorage.getItem("pec-nascosti") || "[]"));
+const visibili = l => l.filter(d => !nascosti.has(d.id));
+function cancella(dis) {
+  if (!confirm(`Cancellare «${dis.titolo}»?\nSparisce solo da questo dispositivo: gli altri continuano a vederlo.`)) return;
+  nascosti.add(dis.id);
+  localStorage.setItem("pec-nascosti", JSON.stringify([...nascosti]));
+  mostraLibreria();
+  if (!$("archivio").classList.contains("nascosto")) mostraArchivio(paginaArchivio);
+}
+
 function scheda(dis, sottotitolo, alClic) {
   const w = document.createElement("div");
   w.className = "scheda";
@@ -223,13 +234,20 @@ function scheda(dis, sottotitolo, alClic) {
   const t = document.createElement("b"); t.textContent = dis.titolo;
   w.append(b, t);
   if (sottotitolo) { const s = document.createElement("small"); s.textContent = sottotitolo; w.append(s); }
+  if (dis.id) {
+    const x = document.createElement("button");
+    x.type = "button"; x.className = "cancella"; x.setAttribute("aria-label", "Cancella " + dis.titolo);
+    x.append(icona("trash"));
+    x.addEventListener("click", e => { e.stopPropagation(); cancella(dis); });
+    w.append(x);
+  }
   return w;
 }
 
 let libreria = [];
 async function mostraLibreria() {
   $("avvisoLocale").classList.toggle("nascosto", CONDIVISA);
-  try { libreria = await caricaLibreria(10, 0); }
+  try { libreria = visibili(await caricaLibreria(10 + nascosti.size, 0)).slice(0, 10); }
   catch (e) { $("libreriaVuota").textContent = "Non riesco a caricare la libreria condivisa. Riprova tra poco."; $("libreriaVuota").classList.remove("nascosto"); return; }
   const g = $("grigliaLibreria");
   g.replaceChildren(...libreria.map(d => scheda(d, quando(d.creato), () => apriRicalco({ ...d, giaInLibreria: true }))));
@@ -381,7 +399,7 @@ async function mostraArchivio(p) {
   $("archivio").scrollTop = 0;
   $("archivioVuoto").classList.add("nascosto");
   let l;
-  try { l = await caricaLibreria(11, paginaArchivio * 10); }
+  try { l = visibili(await caricaLibreria(500, 0)).slice(paginaArchivio * 10, paginaArchivio * 10 + 11); }
   catch { $("archivioVuoto").textContent = "Non riesco a caricare l'archivio. Riprova tra poco."; $("archivioVuoto").classList.remove("nascosto"); return; }
   $("grigliaArchivio").replaceChildren(...l.slice(0, 10).map(d => scheda(d, quando(d.creato), () => apriRicalco({ ...d, giaInLibreria: true }))));
   $("archPrima").disabled = paginaArchivio === 0;
