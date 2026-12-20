@@ -227,7 +227,7 @@ function cancella(dis) {
 const chiave = d => d.id || "pronto:" + d.titolo;
 let preferiti = (() => { try { return JSON.parse(localStorage.getItem("pec-preferiti")) || []; } catch { return []; } })();
 // chi apre l'app la prima volta trova questi in cima, con il cuore (poi li cambia come vuole)
-const PREFERITI_INIZIALI = ["c7acfbe8-fc67-4887-a6fd-01862abcd4fb", "634f4cb2-4f41-4080-974a-71d37e29ea99", "falce-e-martello", "8e60ec6a-7b62-41ae-a888-76dbb66d27c4"];
+const PREFERITI_INIZIALI = ["634f4cb2-4f41-4080-974a-71d37e29ea99", "falce-e-martello", "8e60ec6a-7b62-41ae-a888-76dbb66d27c4"];
 let primaVolta = localStorage.getItem("pec-preferiti") === null;
 const ePreferito = d => preferiti.some(p => chiave(p) === chiave(d));
 const togliPreferiti = l => l.filter(d => !ePreferito(d));
