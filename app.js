@@ -226,6 +226,9 @@ function cancella(dis) {
 // preferiti (cuoricino): salgono in cima a galleria e archivio, solo su questo dispositivo
 const chiave = d => d.id || "pronto:" + d.titolo;
 let preferiti = (() => { try { return JSON.parse(localStorage.getItem("pec-preferiti")) || []; } catch { return []; } })();
+// chi apre l'app la prima volta trova questi in cima, con il cuore (poi li cambia come vuole)
+const PREFERITI_INIZIALI = ["c7acfbe8-fc67-4887-a6fd-01862abcd4fb", "634f4cb2-4f41-4080-974a-71d37e29ea99", "falce-e-martello", "8e60ec6a-7b62-41ae-a888-76dbb66d27c4"];
+let primaVolta = localStorage.getItem("pec-preferiti") === null;
 const ePreferito = d => preferiti.some(p => chiave(p) === chiave(d));
 const togliPreferiti = l => l.filter(d => !ePreferito(d));
 function cambiaPreferito(dis) {
@@ -269,6 +272,15 @@ function scheda(dis, sottotitolo, alClic) {
 let libreria = [];
 async function mostraLibreria() {
   $("avvisoLocale").classList.toggle("nascosto", CONDIVISA);
+  if (primaVolta) {
+    try {
+      const tutti = await caricaLibreria(500, 0);
+      preferiti = PREFERITI_INIZIALI.map(id => tutti.find(d => d.id === id)).filter(Boolean)
+        .map(d => ({ id: d.id, titolo: d.titolo, vb: d.vb, tratti: d.tratti, fonte: d.fonte, creato: d.creato, img_id: d.img_id }));
+      localStorage.setItem("pec-preferiti", JSON.stringify(preferiti));
+      primaVolta = false;
+    } catch {}
+  }
   try { libreria = [...visibili(preferiti), ...togliPreferiti(visibili(await caricaLibreria(10 + nascosti.size + preferiti.length, 0))).slice(0, 10)]; }
   catch (e) { $("libreriaVuota").textContent = "Non riesco a caricare la libreria condivisa. Riprova tra poco."; $("libreriaVuota").classList.remove("nascosto"); return; }
   const g = $("grigliaLibreria");
