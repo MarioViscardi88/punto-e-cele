@@ -15,3 +15,6 @@ WHERE NOT EXISTS (SELECT 1 FROM disegni WHERE id = 'falce-e-martello');
 -- Disegni da foto (20/12/2026): l'immagine sta nella tabella immagini, il disegno la richiama con img_id
 -- (per un database già creato: ALTER TABLE disegni ADD COLUMN img_id TEXT;)
 CREATE TABLE IF NOT EXISTS immagini (id TEXT PRIMARY KEY, tipo TEXT NOT NULL, dati BLOB NOT NULL, salvata INTEGER NOT NULL DEFAULT 0, creato TEXT NOT NULL);
+
+-- Outline a colori (22/12/2026): JSON {"mappa": id in immagini, "colori": ["#rrggbb", ...]}
+-- (per un database già creato: ALTER TABLE disegni ADD COLUMN colori TEXT;)

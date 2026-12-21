@@ -5,7 +5,7 @@
 "use strict";
 
 const PC = (() => {
-  const { $, CFG, quando, urlImmagine } = window.PEC;
+  const { $, storia, CFG, quando, urlImmagine } = window.PEC;
   const SERVER = (CFG.supabaseUrl || "").replace(/\/$/, "");
   const LETTERE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   const SIMBOLI = "●▲■◆★✚✕○△□◇☆♥♦♣♠▼◀▶✿✱⬢#%@&$=+~?ABCDEFGHJKLMNPRSTUVWXYZ";
@@ -162,10 +162,20 @@ const PC = (() => {
       s = griglia(pix, opz.larghezza, sorgente.fili, sorgente.tipo === "schema" ? 0.5 : 0.55); s.fili = sorgente.fili;
     }
     s = compatta(s);
-    S = { ...S, ...s, salvato: false, id: undefined };
+    S = { ...S, ...s, salvato: false, id: undefined, mis: misAdesso() };
     fatti = new Set();
     disegnaTutto();
   }
+
+  /* ---------- «torna com'era»: gli ultimi 5 schemi visti ---------- */
+  const misAdesso = () => ({ larghezza: opz.larghezza, colori: opz.colori, coloreLinea: opz.coloreLinea });
+  const statoSchema = () => ({ S: { ...S, cel: S.cel.slice() }, sorgente: sorgente && { ...sorgente }, mis: S.mis || misAdesso(), fatti: new Set(fatti), richiesta: ultimaRichiesta });
+  const storiaS = storia($("storiaSchema"), statoSchema, s => {
+    S = { ...s.S, cel: s.S.cel.slice() }; sorgente = s.sorgente && { ...s.sorgente }; fatti = new Set(s.fatti); ultimaRichiesta = s.richiesta;
+    Object.assign(opz, s.mis); if (pennello >= S.fili.length) pennello = 0;
+    $("pcLarghezza").value = $("pcLarghezzaN").textContent = opz.larghezza; $("pcColori").value = $("pcColoriN").textContent = opz.colori; $("pcColoreLinea").value = opz.coloreLinea;
+    salvaFatti(); disegnaTutto();
+  });
 
   /* ---------- codifica per il server: una lettera per quadretto ---------- */
   const codifica = s => s.cel.map(v => v < 0 ? "." : LETTERE[v]).join("");
@@ -279,6 +289,8 @@ const PC = (() => {
       fatti.has(i) ? fatti.delete(i) : fatti.add(i);
       salvaFatti();
     } else if (modo === "modifica") {
+      if (S.cel[i] === pennello) return;
+      if (gesto && !gesto.segnato) { gesto.segnato = true; storiaS.segna(statoSchema()); }   // una passata = un passo
       const prima = S.cel[i]; S.cel[i] = pennello; if (pennello < 0) fatti.delete(i); aggiornaConto(); if (prima !== pennello) { S.salvato = false; $("pcSalva").classList.remove("nascosto"); $("pcSalvato").classList.add("nascosto"); }
     }
   }
@@ -439,15 +451,18 @@ const PC = (() => {
 
   /* ---------- schermata ---------- */
   let lavoro = false;
-  async function produci(titolo, fai, secondi = 12) {
+  async function produci(titolo, fai, secondi = 12, cambia = false) {
     if (lavoro) return;
     lavoro = true;
+    const prima = cambia && S ? statoSchema() : null;
+    storiaS.spegni(true);
     apri();
     $("pcTitolo").textContent = titolo || "Schema nuovo";
     const st = $("pcAttesa"); st.classList.remove("nascosto");
     const ferma = contoAllaRovescia(st, secondi, "Preparo lo schema");
     try {
       const nuovo = await fai();
+      if (prima) storiaS.segna(prima); else storiaS.azzera();
       S = { titolo: nuovo.titolo, img_id: nuovo.img_id, fonte: nuovo.fonte, salvato: false, w: 0, h: 0, cel: [], fili: [] };
       sorgente = nuovo.sorgente;
       $("pcFotoDiretta").classList.toggle("nascosto", !ultimaFoto || !("foto" in ultimaRichiesta));
@@ -456,7 +471,8 @@ const PC = (() => {
       localStorage.removeItem("pc-fatti-nuovo");
     } catch (e) {
       st.replaceChildren(Object.assign(document.createElement("p"), { className: "errore", textContent: e.message || "Qualcosa è andato storto. Riprova." }));
-    } finally { ferma(); lavoro = false; }
+      if (prima) setTimeout(() => { if (!lavoro) st.classList.add("nascosto"); }, 3000);   // lo schema di prima è ancora lì sotto
+    } finally { ferma(); lavoro = false; storiaS.spegni(false); }
   }
   const daGemini = corpo => async () => {
     const j = await chiediImmagine(corpo);
@@ -488,9 +504,9 @@ const PC = (() => {
   }
   function modifica(testo) {
     testo = testo.trim(); if (!testo || !S) return;
-    if (/meno colori/i.test(testo)) { opz.colori = Math.max(2, Math.round(opz.colori * 0.6)); $("pcColori").value = opz.colori; $("pcColoriN").textContent = opz.colori; calcola(); return; }
+    if (/meno colori/i.test(testo)) { storiaS.segna(statoSchema()); opz.colori = Math.max(2, Math.round(opz.colori * 0.6)); $("pcColori").value = opz.colori; $("pcColoriN").textContent = opz.colori; calcola(); return; }
     if (!S.img_id) { alert("Per questo schema si possono cambiare grandezza e colori qui sotto, o modificarlo a mano."); return; }
-    produci(S.titolo, daGemini({ ...ultimaRichiesta, foto: undefined, disegno: undefined, soggetto: ultimaRichiesta.soggetto || S.titolo, modifica: testo, precedente: S.img_id }));
+    produci(S.titolo, daGemini({ ...ultimaRichiesta, foto: undefined, disegno: undefined, soggetto: ultimaRichiesta.soggetto || S.titolo, modifica: testo, precedente: S.img_id }), 12, true);
   }
 
   function apri() {
@@ -501,11 +517,12 @@ const PC = (() => {
   }
   function chiudi() { $("pc").classList.add("nascosto"); mostraHome(); }
   function apriSchema(s) {
-    S = { ...s }; apri(); caricaFatti();
+    storiaS.azzera(); S = { ...s, cel: s.cel.slice() }; apri(); caricaFatti();
     opz.larghezza = S.w; $("pcLarghezza").value = S.w; $("pcLarghezzaN").textContent = S.w;
     opz.colori = S.fili.length; $("pcColori").value = opz.colori; $("pcColoriN").textContent = opz.colori;
     // per cambiare la misura: la griglia stessa come immagine (stessi fili); se c'è, poi l'immagine originale
     sorgente = { tipo: "schema", img: immagineDaSchema(S), fili: S.fili, nColori: opz.colori };
+    S.mis = misAdesso();
     if (S.img_id) caricaImmagine(`${SERVER}/immagine/${S.img_id}`).then(img => { if (S && S.img_id === s.img_id) sorgente = { tipo: "immagine", img, fili: s.fili, nColori: opz.colori }; }).catch(() => {});
     disegnaTutto();
   }
@@ -577,7 +594,7 @@ const PC = (() => {
     $("pcAdatta").addEventListener("click", () => { adatta(); render(); });
     $("pcTessuto").replaceChildren(...TESSUTI.map((t, i) => Object.assign(document.createElement("option"), { value: i, textContent: t.n, selected: i === opz.tessuto })));
     $("pcTessuto").addEventListener("change", e => { opz.tessuto = +e.target.value; if (S) { misure(); legenda(); } });
-    const rifai = () => { if (sorgente) calcola(); };
+    const rifai = () => { if (!sorgente || !S) return; if (!S.mis || Object.entries(misAdesso()).some(([k, v]) => S.mis[k] !== v)) storiaS.segna(statoSchema()); calcola(); };
     const punti = d => {
       opz.larghezza = Math.max(20, Math.min(200, opz.larghezza + d));
       $("pcLarghezza").value = opz.larghezza; $("pcLarghezzaN").textContent = opz.larghezza; rifai();

@@ -92,7 +92,15 @@ footer a{color:inherit}
 .interr input{width:24px;height:24px;accent-color:var(--rosso)}
 .conto{display:grid;justify-items:center;gap:6px;width:100%}
 .conto .numero{height:min(30vw,170px);display:grid;place-items:center}
-.tela .conto .numero svg{height:100%;width:auto;max-width:100%;overflow:visible}
+.conto .numero svg,#palco .conto .numero svg{position:static;height:100%;width:auto;max-width:100%;overflow:visible}
+.attesa-colori .conto .numero,.pc-attesa .conto .numero{height:84px}
+.storia{display:inline-flex;gap:8px;align-items:center}
+.storia button:disabled{opacity:.35}
+.storia .avanti{width:48px;padding:0;display:grid;place-items:center}
+.storia .avanti svg.icona{margin:0}
+#storiaColori{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right))}
+.pc-sopra .storia .avanti{width:38px}
+@media (max-width:480px){#storiaColori{gap:6px}#storiaColori .prima{padding:0 13px;font-size:15px}#storiaColori .avanti{width:44px}}
 .conto .numero path{fill:none;stroke:#fff;stroke-width:4.5px;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
 .conto p{margin:0;font:400 24px "Patrick Hand",cursive;color:#fff}
 .stato{font:400 26px "Patrick Hand",cursive;text-align:center;color:#fff}
@@ -127,8 +135,10 @@ body.modo-pc .solo-ricalco{display:none!important}
 .tipo button[aria-pressed=true]{background:var(--inchiostro);color:var(--bianco)}
 #palco{background:#000;isolation:isolate}
 .campo-colori{position:absolute;left:50%;top:50%;mix-blend-mode:multiply;pointer-events:none}
+.tela.a-colori{background:#000;isolation:isolate}
+.tela.a-colori .campo-colori{transform:translate(-50%,-50%)}
 .strumenti-colori{display:grid;gap:10px;justify-items:center}
-.strumenti-colori p{margin:0;font:400 22px/1.1 "Patrick Hand",cursive}
+.strumenti-colori p{margin:0;text-align:center;font:400 22px/1.1 "Patrick Hand",cursive}
 .strumenti-colori button.tondo-testo{min-height:40px;font-size:15px}
 .paletta{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:min(94vw,820px)}
 .paletta button{width:36px;height:36px;min-height:36px;padding:0;box-shadow:0 0 0 2px #0008}
@@ -273,6 +283,7 @@ a.bottone{display:inline-grid;place-items:center;min-height:48px;padding:0 22px;
     <div class="riga"><button type="button" class="chiaro" id="indietro" data-icona="arrow-left">Indietro</button></div>
     <h2 id="titoloAnteprima"></h2>
     <div class="tela" id="telaAnteprima" role="button" aria-label="Tocca per ricalcare"></div>
+    <div class="storia nascosto" id="storiaDisegni"><button type="button" class="chiaro prima" data-icona="undo-2">Disegno di prima</button><button type="button" class="chiaro avanti" aria-label="Disegno dopo" data-icona="redo-2"></button></div>
     <div class="riga"><button type="button" id="vaiRicalca">Ricalca</button><button type="button" class="chiaro" id="scarta" data-icona="x">Scarta</button><button type="button" class="chiaro" id="faiPCAnteprima" data-icona="grid-3x3">Fanne un punto croce</button></div>
     <form class="cerca" id="formModifica">
       <input id="modifica" type="text" placeholder="Cosa cambio? es. da sommelier" autocomplete="off" aria-label="Modifica da chiedere">
@@ -311,6 +322,7 @@ a.bottone{display:inline-grid;place-items:center;min-height:48px;padding:0 22px;
 <section id="ricalco" class="nascosto" aria-label="Ricalco">
   <div id="palco"></div>
   <button type="button" class="esci" id="annulla" data-icona="arrow-left">Esci</button>
+  <div class="storia nascosto" id="storiaColori"><button type="button" class="tondo-testo prima" data-icona="undo-2">Torna com'era</button><button type="button" class="tondo-testo avanti" aria-label="Vai avanti" data-icona="redo-2"></button></div>
   <div class="comandi" id="comandi">
     <div class="strumenti-colori nascosto" id="strumentiColori">
       <p id="aiutoColori"></p>
@@ -343,6 +355,7 @@ a.bottone{display:inline-grid;place-items:center;min-height:48px;padding:0 22px;
         <div class="segmenti" id="pcModi"><button type="button" data-modo="ricama" class="attivo" data-icona="square-check">Ricama</button><button type="button" data-modo="modifica" data-icona="pencil">Modifica</button></div>
         <div class="segmenti" id="pcVista"><button type="button" data-v="colori">Colori</button><button type="button" data-v="simboli">Simboli</button><button type="button" data-v="entrambi" class="attivo">Tutti e due</button></div>
         <div class="segmenti punti"><button type="button" id="pcMeno" aria-label="Meno punti">−</button><span id="pcPuntiN"></span><button type="button" id="pcPiu" aria-label="Più punti">+</button></div>
+        <div class="storia nascosto" id="storiaSchema"><button type="button" class="chiaro piccolo prima" data-icona="undo-2">Torna com'era</button><button type="button" class="chiaro piccolo avanti" aria-label="Vai avanti" data-icona="redo-2"></button></div>
         <button type="button" class="chiaro piccolo" id="pcAdatta">Vedi tutto</button>
         <button type="button" class="chiaro piccolo solo-telefono" id="pcVaiGiu">Misure e colori ↓</button>
       </div>

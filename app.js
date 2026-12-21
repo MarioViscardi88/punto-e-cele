@@ -193,12 +193,12 @@ async function caricaLibreria(limite = 10, da = 0) {
     }
     return l.slice(da, da + limite);
   }
-  const r = await fetch(SB + `?select=id,titolo,vb,tratti,fonte,creato,img_id&order=creato.desc&limit=${limite}&offset=${da}`, { headers: sbHead });
+  const r = await fetch(SB + `?select=id,titolo,vb,tratti,fonte,creato,img_id,colori&order=creato.desc&limit=${limite}&offset=${da}`, { headers: sbHead });
   if (!r.ok) throw new Error("libreria " + r.status);
   return r.json();
 }
 async function salvaInLibreria(dis) {
-  const riga = { titolo: String(dis.titolo).slice(0, 120), vb: dis.vb, tratti: pulisci(dis.tratti), fonte: dis.fonte || "", ...(dis.img_id ? { img_id: dis.img_id } : {}) };
+  const riga = { titolo: String(dis.titolo).slice(0, 120), vb: dis.vb, tratti: pulisci(dis.tratti), fonte: dis.fonte || "", ...(dis.img_id ? { img_id: dis.img_id } : {}), ...(dis.colori ? { colori: dis.colori } : {}) };
   if (!CONDIVISA) {
     const l = leggiLocale();
     l.unshift({ ...riga, id: "locale-" + Date.now(), creato: new Date().toISOString() });
@@ -235,7 +235,7 @@ const ePreferito = d => preferiti.some(p => chiave(p) === chiave(d));
 const togliPreferiti = l => l.filter(d => !ePreferito(d));
 function cambiaPreferito(dis) {
   if (ePreferito(dis)) preferiti = preferiti.filter(p => chiave(p) !== chiave(dis));
-  else preferiti.unshift({ id: dis.id, titolo: dis.titolo, vb: dis.vb, tratti: dis.tratti, fonte: dis.fonte, creato: dis.creato, img_id: dis.img_id });
+  else preferiti.unshift({ id: dis.id, titolo: dis.titolo, vb: dis.vb, tratti: dis.tratti, fonte: dis.fonte, creato: dis.creato, img_id: dis.img_id, colori: dis.colori });
   try { localStorage.setItem("pec-preferiti", JSON.stringify(preferiti)); } catch {}
   mostraLibreria();
   if (!$("archivio").classList.contains("nascosto")) { tuttiArchivio = null; mostraArchivio(paginaArchivio); }
@@ -248,6 +248,7 @@ function scheda(dis, sottotitolo, alClic) {
   b.type = "button"; b.className = "tela";
   b.setAttribute("aria-label", dis.titolo);
   b.append(svgDi(dis, { linea: 2.4 }));
+  if (dis.colori) coloraScheda(b, dis);
   b.addEventListener("click", alClic);
   const t = document.createElement("b"); t.textContent = dis.titolo;
   const riga = document.createElement("div"); riga.className = "nome"; riga.append(t);
@@ -278,7 +279,7 @@ async function mostraLibreria() {
     try {
       const tutti = await caricaLibreria(500, 0);
       preferiti = PREFERITI_INIZIALI.map(id => tutti.find(d => d.id === id)).filter(Boolean)
-        .map(d => ({ id: d.id, titolo: d.titolo, vb: d.vb, tratti: d.tratti, fonte: d.fonte, creato: d.creato, img_id: d.img_id }));
+        .map(d => ({ id: d.id, titolo: d.titolo, vb: d.vb, tratti: d.tratti, fonte: d.fonte, creato: d.creato, img_id: d.img_id, colori: d.colori }));
       localStorage.setItem("pec-preferiti", JSON.stringify(preferiti));
       primaVolta = false;
     } catch {}
@@ -503,6 +504,26 @@ function contoAllaRovescia(contenitore, da, testo) {
   return () => clearInterval(t);
 }
 
+/* ---------- «torna com'era»: gli ultimi 5 stati visti, avanti e indietro ---------- */
+// attuale(): stato di adesso; mostra(stato): lo rimette sullo schermo.
+// tieni: se da uno stato vecchio si va altrove, quelli «dopo» restano tra i 5 (i disegni costano, non si perdono)
+function storia(box, attuale, mostra, { tieni = false, quanti = 5 } = {}) {
+  const [prima, avanti] = box.querySelectorAll("button");
+  let passati = [], futuri = [], spento = false;
+  const aggiorna = () => {
+    box.classList.toggle("nascosto", spento || (!passati.length && !futuri.length));
+    prima.disabled = !passati.length; avanti.disabled = !futuri.length;
+  };
+  const vai = (da, a) => { if (!da.length) return; const s = da.pop(); a.push(attuale()); mostra(s); aggiorna(); };
+  prima.addEventListener("click", () => vai(passati, futuri));
+  avanti.addEventListener("click", () => vai(futuri, passati));
+  return {
+    segna(stato) { passati = [...passati, ...(tieni ? futuri.reverse() : []), stato].slice(-quanti); futuri = []; aggiorna(); },
+    azzera() { passati = []; futuri = []; aggiorna(); },
+    spegni(si) { spento = si; aggiorna(); },
+  };
+}
+
 /* ---------- anteprima dei disegni nuovi: si ricalcano o si chiedono modifiche ---------- */
 let corrente = null, base = null, lavoro = false;
 function apriAnteprima(d) {
@@ -514,10 +535,12 @@ function apriAnteprima(d) {
   $("anteprima").classList.remove("nascosto");
   $("anteprima").scrollTop = 0;
 }
-async function produci(titolo, messaggio, fai, secondi = 20) {
+const storiaD = storia($("storiaDisegni"), () => base, apriAnteprima, { tieni: true });
+async function produci(titolo, messaggio, fai, secondi = 20, cambia = false) {
   if (lavoro) return;
   lavoro = true;
   const prima = base;
+  storiaD.spegni(true);
   base = corrente = null;
   if (titolo) $("titoloAnteprima").textContent = titolo;
   $("vaiRicalca").disabled = true;
@@ -528,22 +551,23 @@ async function produci(titolo, messaggio, fai, secondi = 20) {
   $("anteprima").scrollTop = 0;
   try {
     const d = await fai();
+    if (cambia && prima) storiaD.segna(prima); else storiaD.azzera();
     apriAnteprima({ ...d, giaInLibreria: false });   // in galleria solo quando si sceglie «Ricalca»
   } catch (e) {
     ferma();
     st.textContent = e.message || "Qualcosa è andato storto. Riprova.";
     if (prima) { base = corrente = prima; $("vaiRicalca").disabled = false; setTimeout(() => { if (base === prima) apriAnteprima(prima); }, 2500); }
   }
-  finally { ferma(); lavoro = false; }
+  finally { ferma(); lavoro = false; storiaD.spegni(false); }
 }
 const generaEApri = (q, modifica = "", precedente = null) => produci(
   precedente ? "" : q,
   modifica ? "Lo sto cambiando" : "Sto disegnando",
-  async () => ({ ...(await disegnaNuovo(q, modifica, precedente)), soggetto: q }), 20);
+  async () => ({ ...(await disegnaNuovo(q, modifica, precedente)), soggetto: q }), 20, !!precedente);
 const daFotoEApri = (foto, modifica = "", precedente = null) => produci(
   precedente ? "" : "La tua foto",
   modifica ? "Lo sto cambiando" : "Sto disegnando la tua foto",
-  () => disegnaDaFoto(foto, modifica, precedente), 10);
+  () => disegnaDaFoto(foto, modifica, precedente), 10, !!precedente);
 function chiediModifica(richiesta) {
   richiesta = richiesta.trim();
   if (!richiesta || !base) return;
@@ -572,6 +596,7 @@ $("telaAnteprima").addEventListener("click", ricalcaAccettato);
 $("scarta").addEventListener("click", () => {
   if (lavoro) return;
   base = corrente = null;
+  storiaD.azzera();
   $("anteprima").classList.add("nascosto");
 });
 
@@ -598,6 +623,7 @@ function aggiornaR() {
 }
 function apriRicalco(d) {
   if (d !== corrente) base = d;
+  if (d !== disegnoC) { disegnoC = d; parti = ultimiColori = null; storiaC.azzera(); }
   corrente = d;
   pos = { x: 0, y: 0 }; scala = 0.7;
   mostraOutline();
@@ -605,6 +631,7 @@ function apriRicalco(d) {
   $("comandi").classList.remove("nascosto"); $("annulla").classList.remove("nascosto");
   $("blocco").classList.add("nascosto"); $("fatto").classList.add("nascosto");
   posa();
+  if (d.colori) mostraColori();   // salvato a colori: si riapre a colori
 }
 // disegno intero al centro della parte libera, sopra i comandi (finché non lo si sposta o ingrandisce a mano)
 let posato = null;
@@ -620,14 +647,35 @@ function posa() {
 let giroColori = 0;   // cambia a ogni scelta: una risposta arrivata tardi non copre il disegno nuovo
 let parti = null;     // { tela, div, colori, scelta, scala, chiave }
 const LATO_PNG = 1024, MARGINE_PNG = 0.07;
+let ultimiColori = null, disegnoC = null;   // i colori lasciati passando all'outline bianco, e di quale disegno sono
+const statoColori = () => ({ ...parti, colori: parti.colori.slice(), scelta: -1 });
+const storiaC = storia($("storiaColori"), statoColori, s => { montaColori(s); coloriCambiati(); });
+// le parti scelte su questo dispositivo: «Altre parti» fatto da altri non le cambia
+const chiaveParti = d => {
+  let n = 0; const t = d.img_id || JSON.stringify(d.tratti || []);
+  for (let i = 0; i < t.length; i++) n = (Math.imul(n, 31) + t.charCodeAt(i)) >>> 0;
+  return "pec-parti-" + n.toString(36) + "-" + t.length;
+};
+function montaColori(s) {
+  svgR = svgDi(corrente, { linea: +$("spessore").value, ricalco: true });
+  parti = { ...s, colori: s.colori.slice(), scelta: -1 };
+  ultimiColori = null;
+  $("palco").replaceChildren(svgR, parti.tela);
+  segnaTipo(true);
+  scegliParte(-1);
+  pos === posato ? posa() : aggiornaR();
+}
 function segnaTipo(colori, attesa = false) {
   $("tipoOutline").setAttribute("aria-pressed", String(!colori)); $("tipoColori").setAttribute("aria-pressed", String(colori));
   $("strumentiColori").classList.toggle("nascosto", !colori || attesa);
   $("notaRicalco").classList.toggle("nascosto", colori);
   $("ok").disabled = attesa;
+  storiaC.spegni(!colori || attesa);
 }
 function mostraOutline() {
-  giroColori++; parti = null;
+  giroColori++;
+  if (parti) ultimiColori = statoColori();
+  parti = null;
   svgR = svgDi(corrente, { linea: +$("spessore").value, ricalco: true });
   $("palco").replaceChildren(svgR);
   segnaTipo(false);
@@ -650,38 +698,92 @@ async function telaDi(d) {
   return c;
 }
 const pixelDi = c => c.getContext("2d").getImageData(0, 0, LATO_PNG, LATO_PNG).data;
+const caricaMappa = id => caricaImg(BASE_SERVER + "/immagine/" + id);
+function dividiDa(linee, img) {
+  const mappa = document.createElement("canvas"); mappa.width = mappa.height = LATO_PNG;
+  mappa.getContext("2d", { willReadFrequently: true }).drawImage(img, 0, 0, LATO_PNG, LATO_PNG);
+  return CONTORNI.dividi(pixelDi(linee), pixelDi(mappa), LATO_PNG);
+}
+const scalaCampo = d => d.img_id || d.img ? 1 : 1 / (1 - 2 * MARGINE_PNG);
+
+/* disegni a colori nella galleria: { mappa: id dell'immagine che dice le parti, colori: un colore per parte } */
+const campi = new Map();   // miniature già calcolate
+let filaCampi = Promise.resolve();   // una alla volta, per non bloccare lo schermo
+const firmaColori = c => c.mappa + c.colori.join("").toLowerCase();
+function campoPiccolo(d) {
+  const k = chiaveParti(d) + firmaColori(d.colori);
+  if (!campi.has(k)) {
+    const p = filaCampi.then(async () => {
+      const div = dividiDa(await telaDi(d), await caricaMappa(d.colori.mappa));
+      const grande = document.createElement("canvas"), c = document.createElement("canvas"); c.width = c.height = 320;
+      CONTORNI.dipingi(grande, div, d.colori.colori.length === div.colori.length ? d.colori.colori : div.colori);
+      c.getContext("2d").drawImage(grande, 0, 0, 320, 320);
+      return c;
+    });
+    p.catch(() => campi.delete(k));
+    filaCampi = p.catch(() => {}).then(() => new Promise(r => setTimeout(r, 20)));
+    campi.set(k, p);
+  }
+  return campi.get(k);
+}
+function coloraScheda(tela, d) {   // finché non è pronta si vede l'outline bianco
+  campoPiccolo(d).then(sorgente => {
+    const c = document.createElement("canvas"); c.width = c.height = 320; c.className = "campo-colori";
+    c.style.width = c.style.height = 72 * scalaCampo(d) + "%";
+    c.getContext("2d").drawImage(sorgente, 0, 0);
+    tela.classList.add("a-colori"); tela.append(c);
+  }).catch(() => {});
+}
+// con OK il disegno a colori è accettato: va nei «Disegni fatti» (ogni combinazione di colori una volta sola)
+const coloriSalvati = new Set();
+function salvaAColori() {
+  const d = corrente, colori = { mappa: parti.id, colori: parti.colori.slice() }, k = chiaveParti(d) + firmaColori(colori);
+  if (coloriSalvati.has(k) || (d.colori && firmaColori(d.colori) === firmaColori(colori))) return;
+  coloriSalvati.add(k);
+  salvaInLibreria({ ...d, fonte: "a colori", colori }).then(mostraLibreria).catch(() => coloriSalvati.delete(k));
+}
+
 async function mostraColori(rifai = false) {
   const giro = ++giroColori, d = corrente;
+  if (!rifai && ultimiColori) return montaColori(ultimiColori);
+  const prima = rifai && parti ? statoColori() : null;
+  ultimiColori = prima;
   segnaTipo(true, true);
   const st = document.createElement("div"); st.className = "stato attesa-colori";
   svgR = null; parti = null; $("palco").replaceChildren(st);
-  const ferma = contoAllaRovescia(st, 15, rifai ? "Cerco altre parti" : "Divido il disegno in parti");
+  // parti già note (disegno salvato a colori, o già aperto qui): si caricano subito, senza conto alla rovescia
+  let nota = "";
+  if (!rifai) { nota = d.colori?.mappa || ""; if (!nota) try { nota = localStorage.getItem(chiaveParti(d)) || ""; } catch {} }
+  if (!/^[a-f0-9-]{36}$/.test(nota)) nota = "";
+  const ferma = nota ? () => {} : contoAllaRovescia(st, 15, rifai ? "Cerco altre parti" : "Divido il disegno in parti");
   try {
     const linee = await telaDi(d);
-    const r = await fetch(BASE_SERVER + "/contorni", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ disegno: linee.toDataURL("image/png").split(",")[1], soggetto: d.titolo, rifai, ...(d.img_id ? { img_id: d.img_id } : { tratti: d.tratti }) }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.img_id) throw new Error(j.errore || "I colori non sono venuti. Riprova.");
-    const mappa = document.createElement("canvas"); mappa.width = mappa.height = LATO_PNG;
-    mappa.getContext("2d", { willReadFrequently: true }).drawImage(await caricaImg(BASE_SERVER + "/immagine/" + j.img_id), 0, 0, LATO_PNG, LATO_PNG);
+    const chiedi = async () => {
+      const r = await fetch(BASE_SERVER + "/contorni", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disegno: linee.toDataURL("image/png").split(",")[1], soggetto: d.titolo, rifai, ...(d.img_id ? { img_id: d.img_id } : { tratti: d.tratti }) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.img_id) throw new Error(j.errore || "I colori non sono venuti. Riprova.");
+      return j.img_id;
+    };
+    let id = nota, img = null;
+    if (id) try { img = await caricaMappa(id); } catch {}
+    if (!img) { id = await chiedi(); img = await caricaMappa(id); }
     if (giro !== giroColori) return;
-    const div = CONTORNI.dividi(pixelDi(linee), pixelDi(mappa), LATO_PNG);
+    const div = dividiDa(linee, img);
     if (!div) throw new Error("I colori non sono venuti. Riprova.");
-    const chiave = "pec-colori-" + j.img_id;
+    const chiave = "pec-colori-" + id;
     let colori = div.colori.slice();
-    try { const miei = JSON.parse(localStorage.getItem(chiave)); if (Array.isArray(miei) && miei.length === colori.length && miei.every(c => /^#[0-9a-f]{6}$/i.test(c))) colori = miei; } catch {}
-    svgR = svgDi(d, { linea: +$("spessore").value, ricalco: true });
+    if (d.colori && d.colori.mappa === id && d.colori.colori.length === colori.length) colori = d.colori.colori.slice();
+    else try { const miei = JSON.parse(localStorage.getItem(chiave)); if (Array.isArray(miei) && miei.length === colori.length && miei.every(c => /^#[0-9a-f]{6}$/i.test(c))) colori = miei; } catch {}
     const tela = document.createElement("canvas"); tela.className = "campo-colori";
-    parti = { tela, div, colori, scelta: -1, scala: d.img_id || d.img ? 1 : 1 / (1 - 2 * MARGINE_PNG), chiave };
-    $("palco").replaceChildren(svgR, tela);
-    segnaTipo(true);
-    scegliParte(-1);
-    pos === posato ? posa() : aggiornaR();
+    if (prima) storiaC.segna(prima);
+    montaColori({ tela, div, colori, scelta: -1, scala: scalaCampo(d), chiave, id });
+    if (rifai) ricordaParti();
   } catch (e) {
     if (giro !== giroColori) return;
     ferma();
     st.textContent = e.name === "Error" ? e.message : "I colori non sono venuti. Controlla la connessione e riprova.";
-    setTimeout(() => { if (giro === giroColori) mostraOutline(); }, 3000);
+    setTimeout(() => { if (giro === giroColori) prima ? montaColori(prima) : mostraOutline(); }, 3000);
   } finally { ferma(); }
 }
 function scegliParte(i) {
@@ -691,7 +793,8 @@ function scegliParte(i) {
   $("paletta").classList.toggle("nascosto", i < 0); $("tuttiColori").classList.toggle("nascosto", i >= 0);
   document.querySelectorAll("#paletta button").forEach(b => b.setAttribute("aria-pressed", String(i >= 0 && b.dataset.c.toLowerCase() === parti.colori[i].toLowerCase())));
 }
-function coloriCambiati() { try { localStorage.setItem(parti.chiave, JSON.stringify(parti.colori)); } catch {} scegliParte(parti.scelta); }
+const ricordaParti = () => { try { localStorage.setItem(chiaveParti(corrente), parti.id); } catch {} };
+function coloriCambiati() { try { localStorage.setItem(parti.chiave, JSON.stringify(parti.colori)); } catch {} ricordaParti(); scegliParte(parti.scelta); }
 // tocco sullo schermo: la parte con la linea più vicina al dito (di nuovo sulla stessa, o lontano: nessuna)
 function toccaParte(x, y) {
   const r = parti.tela.getBoundingClientRect(), n = parti.div.n, a = Math.floor((x - r.left) / r.width * n), b = Math.floor((y - r.top) / r.height * n);
@@ -700,12 +803,13 @@ function toccaParte(x, y) {
 }
 $("paletta").replaceChildren(...CONTORNI.SCELTA.map(c => {
   const b = document.createElement("button"); b.type = "button"; b.dataset.c = c; b.style.background = c; b.setAttribute("aria-label", "Colore " + c);
-  b.addEventListener("click", () => { if (!parti || parti.scelta < 0) return; parti.colori[parti.scelta] = c; coloriCambiati(); });
+  b.addEventListener("click", () => { if (!parti || parti.scelta < 0 || parti.colori[parti.scelta].toLowerCase() === c.toLowerCase()) return; storiaC.segna(statoColori()); parti.colori[parti.scelta] = c; coloriCambiati(); });
   return b;
 }));
 // colori a caso, senza ripetere quello che la parte ha già
 $("altriColori").addEventListener("click", () => {
   if (!parti) return;
+  storiaC.segna(statoColori());
   const vivi = CONTORNI.SCELTA.slice(2);
   parti.colori = parti.colori.map(c => { const v = vivi.filter(x => x !== c); return v[Math.floor(Math.random() * v.length)]; });
   parti.scelta = -1; coloriCambiati();
@@ -789,7 +893,8 @@ for (const ev of ["touchstart", "touchmove", "touchend", "gesturestart", "gestur
 
 async function blocca() {
   if (!svgR) return;
-  if (parti) scegliParte(-1);
+  if (parti) { scegliParte(-1); salvaAColori(); }
+  storiaC.spegni(true);
   bloccato = true;
   dita.clear(); gesto = null;
   fissa(Math.min(innerWidth, innerHeight) * scala); aggiornaR();
@@ -814,10 +919,11 @@ fatto.addEventListener("pointerdown", e => {
   fatto.classList.add("carica");
   timer = setTimeout(async () => {
     annullaPressione();
-    const d = corrente;
+    const d = corrente, colorato = !!parti;
+    if (colorato) salvaAColori();   // se con OK non era riuscito
     chiudiRicalco();
     $("anteprima").classList.add("nascosto");
-    if (d && !d.giaInLibreria) { try { await salvaInLibreria(d); } catch {} }
+    if (d && !d.giaInLibreria && !colorato) { try { await salvaInLibreria(d); } catch {} }
     $("soggetto").value = ""; $("risultati").classList.add("nascosto");
     scrollTo(0, 0);
     mostraLibreria();
@@ -831,5 +937,5 @@ if (CFG.codice) $("linkCodice").href = CFG.codice;
 mostraLibreria();
 setInterval(() => { if (CONDIVISA && !document.hidden && $("ricalco").classList.contains("nascosto")) mostraLibreria(); }, 60000);
 // quello che serve a puntocroce.js
-window.PEC = { $, CFG, quando, urlImmagine, corrente: () => corrente };
+window.PEC = { storia, $, CFG, quando, urlImmagine, corrente: () => corrente };
 }

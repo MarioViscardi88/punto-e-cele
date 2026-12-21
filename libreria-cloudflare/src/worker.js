@@ -352,9 +352,9 @@ export default {
       const lim = Math.min(500, Math.max(1, parseInt(url.searchParams.get("limit")) || 500));
       const off = Math.max(0, parseInt(url.searchParams.get("offset")) || 0);
       const { results } = await env.DB.prepare(
-        "SELECT id, titolo, vb, tratti, fonte, creato, img_id FROM disegni ORDER BY creato DESC LIMIT ? OFFSET ?"
+        "SELECT id, titolo, vb, tratti, fonte, creato, img_id, colori FROM disegni ORDER BY creato DESC LIMIT ? OFFSET ?"
       ).bind(lim, off).all();
-      return json(results.map(r => { const { img_id, ...x } = r; return { ...x, tratti: JSON.parse(r.tratti), ...(img_id ? { img_id } : {}) }; }));
+      return json(results.map(r => { const { img_id, colori, ...x } = r; return { ...x, tratti: JSON.parse(r.tratti), ...(img_id ? { img_id } : {}), ...(colori ? { colori: JSON.parse(colori) } : {}) }; }));
     }
 
     if (req.method === "POST") {
@@ -375,9 +375,18 @@ export default {
       } else if (!Array.isArray(d.tratti) || !d.tratti.length || !d.tratti.every(t => typeof t === "string"))
         return json({ errore: "tratti" }, 400);
       if (fonte.length >= 40) return json({ errore: "fonte" }, 400);
+      // outline a colori: quale immagine dice le parti (fatta da /contorni) e un colore per parte
+      let colori = null;
+      if (d.colori) {
+        const { mappa, colori: c } = d.colori;
+        if (typeof mappa !== "string" || !/^[a-f0-9-]{36}$/.test(mappa) || !Array.isArray(c) || !c.length || c.length > 300 || !c.every(x => typeof x === "string" && /^#[0-9a-fA-F]{6}$/.test(x)))
+          return json({ errore: "colori" }, 400);
+        if (!(await env.DB.prepare("SELECT id FROM immagini WHERE id = ?").bind(mappa).first())) return json({ errore: "colori" }, 400);
+        colori = JSON.stringify({ mappa, colori: c });
+      }
       await env.DB.prepare(
-        "INSERT INTO disegni (id, titolo, vb, tratti, fonte, creato, img_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
-      ).bind(crypto.randomUUID(), titolo, d.vb, JSON.stringify(d.tratti), fonte, new Date().toISOString(), imgId).run();
+        "INSERT INTO disegni (id, titolo, vb, tratti, fonte, creato, img_id, colori) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(crypto.randomUUID(), titolo, d.vb, JSON.stringify(d.tratti), fonte, new Date().toISOString(), imgId, colori).run();
       return new Response(null, { status: 201, headers: CORS });
     }
 
