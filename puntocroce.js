@@ -360,6 +360,49 @@ const PC = (() => {
       righe.push(g);
     }
     $("pcLegenda").replaceChildren(...righe);
+    compra(conta);
+  }
+
+  /* ---------- da comprare: fili su Spazio Ricamo (un tocco = matassine nel carrello), tela, ago ---------- */
+  const AGHI = [22, 24, 26, 26, 26, 28, 28];   // stesso ordine di TESSUTI
+  const euro = n => n.toFixed(2).replace(".", ",") + " €";
+  const chiaveCarrello = () => "pc-carrello-" + (S.id || "nuovo");
+  function compra(conta) {
+    const N = window.NEGOZIO, box = $("pcCompra");
+    if (!N || !box) return;
+    const t = TESSUTI[opz.tessuto], ppm = 1800 * t.c / 14;
+    let messi; try { messi = new Set(JSON.parse(localStorage.getItem(chiaveCarrello()) || "[]")); } catch { messi = new Set(); }
+    const voci = S.fili.map((f, i) => ({ f, q: Math.max(1, Math.ceil(conta[i] / ppm)), id: N.id[f.d] })).filter((v, i) => conta[i] > 0);
+    const tot = voci.reduce((s, v) => s + v.q, 0);
+    const tw = Math.ceil(S.w / t.c * 2.54 + 10), th = Math.ceil(S.h / t.c * 2.54 + 10);
+    const testa = document.createElement("p"); testa.className = "pc-compra-testa";
+    testa.innerHTML = `<b>${tot} matassine</b> · circa ${euro(tot * N.prezzo)} da <a href="${N.sito}" target="spazioricamo">${N.nome}</a> (spedizione gratis da ${N.gratisDa} €). Tocca <b>Aggiungi</b> su ogni filo: si apre il loro sito con le matassine nel carrello. Alla fine apri il carrello e paghi lì.`;
+    const righe = voci.map(v => {
+      const r = document.createElement("div"); r.className = "compra-riga" + (messi.has(v.f.d) ? " messo" : "");
+      const url = v.id ? `${N.carrello}?add-to-cart=${v.id}&quantity=${v.q}` : `${N.sito}?s=${encodeURIComponent("DMC " + v.f.d)}&post_type=product`;
+      r.innerHTML = `<span class="campione" style="background:${v.f.h}"></span><span><b>DMC ${v.f.d}</b><small>${v.f.n} · ${v.q} matassin${v.q > 1 ? "e" : "a"}</small></span>
+        <a class="metti" href="${url}" target="spazioricamo">${v.id ? (messi.has(v.f.d) ? "✓ Aggiunto" : "Aggiungi") : "Cercalo"}</a>`;
+      r.querySelector("a").addEventListener("click", e => {
+        if (!v.id) return;
+        messi.add(v.f.d); localStorage.setItem(chiaveCarrello(), JSON.stringify([...messi]));
+        r.classList.add("messo"); e.currentTarget.textContent = "✓ Aggiunto";
+      });
+      return r;
+    });
+    const altro = document.createElement("div"); altro.className = "compra-altro";
+    altro.innerHTML = `<p><b>Tela ${t.n}</b>: un pezzo di almeno ${tw} × ${th} cm (con 5 cm di margine per lato) · <a href="${N.aida}" target="spazioricamo">vedi le tele</a></p>
+      <p><b>Ago da punto croce n. ${AGHI[opz.tessuto]}</b> (punta arrotondata) · <a href="${N.aghi}" target="spazioricamo">vedi gli aghi</a></p>`;
+    const tasti = document.createElement("div"); tasti.className = "riga";
+    tasti.innerHTML = `<a class="bottone" href="${N.carrello}" target="spazioricamo">Apri il carrello</a>
+      <button type="button" class="chiaro" id="pcCopiaLista">Copia la lista</button>
+      ${messi.size ? `<button type="button" class="chiaro" id="pcRicomincia">Ricomincia</button>` : ""}`;
+    box.replaceChildren(testa, ...righe, altro, tasti);
+    $("pcCopiaLista").addEventListener("click", async e => {
+      const testo = [`Punto croce «${S.titolo}» — ${S.w} × ${S.h} punti`, ...voci.map(v => `DMC ${v.f.d} (${v.f.n}) × ${v.q} matassin${v.q > 1 ? "e" : "a"}`),
+        `Tela ${t.n}: almeno ${tw} × ${th} cm`, `Ago da punto croce n. ${AGHI[opz.tessuto]}`].join("\n");
+      try { await navigator.clipboard.writeText(testo); e.target.textContent = "Copiata ✓"; } catch { prompt("Copia la lista:", testo); }
+    });
+    $("pcRicomincia")?.addEventListener("click", () => { localStorage.removeItem(chiaveCarrello()); compra(conta); });
   }
 
   /* ---------- stampa: legenda + griglia divisa in pagine A4 ---------- */
