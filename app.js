@@ -577,9 +577,11 @@ $("scarta").addEventListener("click", () => {
 
 /* ---------- ricalco ---------- */
 let svgR = null, pos = { x: 0, y: 0 }, scala = 0.7, bloccato = false, wake = null;
+let fermo = null;   // dopo OK: grandezza e posizione in px, che non cambiano più
 const limita = v => Math.min(2.5, Math.max(0.15, v));
 function aggiornaR() {
-  const lato = Math.min(innerWidth, innerHeight) * scala;
+  const lato = fermo ? fermo.lato : Math.min(innerWidth, innerHeight) * scala;
+  svgR.style.left = fermo ? fermo.x + "px" : ""; svgR.style.top = fermo ? fermo.y + "px" : "";
   svgR.style.width = svgR.style.height = lato + "px";
   svgR.style.transform = `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))`;
   svgR.querySelectorAll("path").forEach(p => p.style.strokeWidth = $("spessore").value + "px");
@@ -601,25 +603,32 @@ function apriRicalco(d) {
   aggiornaR();
 }
 $("spessore").addEventListener("input", aggiornaR);
-addEventListener("resize", () => svgR && aggiornaR());
+const inPiedi = () => innerHeight > innerWidth;
+const fissa = lato => { fermo = { lato, x: innerWidth / 2, y: innerHeight / 2, inPiedi: inPiedi() }; };
+addEventListener("resize", () => {
+  if (!svgR) return;
+  // dopo OK la finestra può cambiare (schermo intero, barre di Safari) ma il disegno resta fermo;
+  // solo se si gira il dispositivo lo si ricentra, sempre della stessa grandezza
+  if (fermo && fermo.inPiedi !== inPiedi()) fissa(fermo.lato);
+  aggiornaR();
+});
 
-// dita sullo schermo: uno sposta (solo prima di OK), due pizzicano per la grandezza (anche dopo OK).
-// Dopo OK il pizzico vale solo se le due dita toccano quasi insieme: così il palmo appoggiato
-// mentre si ricalca non cambia la grandezza.
+// dita sullo schermo, solo prima di OK: uno sposta, due pizzicano per la grandezza.
+// Dopo OK nessun tocco ha effetto (tranne «Fatto» tenuto premuto): mentre si ricalca il disegno non si muove.
 const R = $("ricalco"), dita = new Map();
 let gesto = null;
 function nuovoGesto() {
   const p = [...dita.values()];
-  if (p.length === 1 && !bloccato) return { n: 1, x: p[0].x, y: p[0].y, pos: { ...pos } };
-  if (p.length === 2 && (!bloccato || Math.abs(p[0].t - p[1].t) < 350)) {
+  if (p.length === 1) return { n: 1, x: p[0].x, y: p[0].y, pos: { ...pos } };
+  if (p.length === 2) {
     const [a, b] = p;
     return { n: 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, pos: { ...pos }, scala };
   }
   return null;
 }
 R.addEventListener("pointerdown", e => {
-  if (e.target.closest("button, input, label")) return;
-  dita.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+  if (bloccato || e.target.closest("button, input, label")) return;
+  dita.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { R.setPointerCapture(e.pointerId); } catch {}
   gesto = nuovoGesto();
 });
@@ -637,7 +646,7 @@ R.addEventListener("pointermove", e => {
   }
   aggiornaR();
 });
-const staccaDito = e => { if (!dita.delete(e.pointerId)) return; gesto = bloccato ? null : nuovoGesto(); };
+const staccaDito = e => { if (!dita.delete(e.pointerId)) return; gesto = nuovoGesto(); };
 ["pointerup", "pointercancel"].forEach(ev => R.addEventListener(ev, staccaDito));
 // sul Mac: pizzico del trackpad o rotella per provare la grandezza
 R.addEventListener("wheel", e => { if (bloccato || !svgR) return; e.preventDefault(); scala = limita(scala * Math.exp(-e.deltaY * 0.002)); aggiornaR(); }, { passive: false });
@@ -653,7 +662,7 @@ $("annulla").addEventListener("click", chiudiRicalco);
 // nel ricalco il pizzico deve cambiare la grandezza del disegno, non fare lo zoom della pagina di Safari
 const inRicalco = () => !$("ricalco").classList.contains("nascosto");
 const ferma = e => {
-  if (bloccato && e.target !== $("fatto") && !$("fatto").contains(e.target)) e.preventDefault();
+  if (bloccato && !$("fatto").contains(e.target)) e.preventDefault();
   else if (inRicalco() && (e.type.startsWith("gesture") || e.type === "dblclick" || (e.touches && e.touches.length > 1))) e.preventDefault();
 };
 for (const ev of ["touchstart", "touchmove", "touchend", "gesturestart", "gesturechange", "contextmenu", "dblclick", "wheel"])
@@ -661,13 +670,15 @@ for (const ev of ["touchstart", "touchmove", "touchend", "gesturestart", "gestur
 
 async function blocca() {
   bloccato = true;
+  dita.clear(); gesto = null;
+  fissa(Math.min(innerWidth, innerHeight) * scala); aggiornaR();
   $("comandi").classList.add("nascosto"); $("annulla").classList.add("nascosto");
   $("blocco").classList.remove("nascosto"); $("fatto").classList.remove("nascosto");
   try { const el = document.documentElement; await (el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen && el.webkitRequestFullscreen()); } catch {}
   try { wake = await navigator.wakeLock?.request("screen"); } catch {}
 }
 function sblocca() {
-  bloccato = false;
+  bloccato = false; fermo = null;
   try { wake && wake.release(); } catch {} wake = null;
   try { if (document.fullscreenElement) document.exitFullscreen(); else if (document.webkitFullscreenElement) document.webkitExitFullscreen(); } catch {}
 }
