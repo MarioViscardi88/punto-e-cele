@@ -7,6 +7,7 @@
 //   GET  /immagine/<id>    → l'immagine di un disegno fatto da foto
 //   POST /punto-croce      → immagine a colori piatti per uno schema a punto croce (da parola, foto o disegno)
 //   POST /colora           → versione a colori di un disegno del ricalco (fatta una volta, poi riusata)
+//   POST /contorni         → lo stesso disegno con l'outline a colori, una tinta per parte (fatto una volta, poi riusato)
 //   GET/POST /rest/v1/schemi → galleria condivisa degli schemi a punto croce accettati
 // Niente modifiche né cancellazioni dall'app: si fanno dal pannello Cloudflare (D1).
 
@@ -241,7 +242,16 @@ const PROMPT_COLORA = s => `Questo è un disegno a linea per ricamo${s ? ` di "$
 - Riempi le zone con colori piatti, vivaci e luminosi adatti al soggetto (al massimo 10 colori, come fili da ricamo). Anche i decorini piccoli sono colorati. Evita i riempimenti neri o molto scuri: le linee devono restare leggibili.
 - Nessuna sfumatura, ombra, texture, griglia o testo. Sfondo bianco pieno e uniforme. Formato quadrato.`;
 
-async function colora(req, env) {
+// outline a colori: ogni parte del soggetto ha la sua tinta; i colori sono gli stessi di contorni.js
+const PROMPT_CONTORNI = s => `Questo è un disegno a linea per ricamo${s ? ` di "${s}"` : ""}: linee nere su bianco. Ricolora SOLO le linee, dividendo il disegno in parti.
+- Tieni ESATTAMENTE le stesse linee, nella stessa posizione, con lo stesso spessore e la stessa grandezza: non ridisegnare, non spostare, non aggiungere e non togliere niente.
+- NESSUN riempimento: dentro le forme e nello sfondo resta tutto bianco pieno. Si colorano soltanto i contorni.
+- Dividi in parti sensate per il tipo di soggetto, da 4 a 10. Per un animale: testa, orecchie, corpo, ogni zampa, coda, macchie. Per una persona: capelli, viso, maglia, pantaloni, scarpe, oggetti in mano. Per un fiore o una pianta: petali, centro, gambo, foglie. Per un oggetto: i suoi pezzi principali. Ogni decorino attorno è una parte.
+- Ogni parte ha UN solo colore, uguale per tutta la sua linea; due parti che si toccano hanno sempre colori diversi. Scegli tinte adatte al soggetto quando si può.
+- Usa solo questi colori, pieni e senza sfumature: rosso #FF3B30, arancione #FF9500, giallo #FFD60A, verde #34C759, azzurro #32ADE6, blu #3355FF, viola #AF52DE, rosa #FF5FA2. Nessuna linea resta nera.
+- Nessuna ombra, texture, griglia o testo. Formato quadrato.`;
+
+async function colora(req, env, contorni = false) {
   const testo = await req.text();
   if (testo.length > 3000000) return json({ errore: "Il disegno è troppo grande." }, 413);
   let c = {};
@@ -251,7 +261,7 @@ async function colora(req, env) {
   const origine = typeof c.img_id === "string" && /^[a-f0-9-]{36}$/.test(c.img_id) ? c.img_id
     : Array.isArray(c.tratti) && c.tratti.length ? JSON.stringify(c.tratti) : "";
   if (!disegno || !origine) return json({ errore: "Manca il disegno." }, 400);
-  const chiave = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(origine)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  const chiave = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode((contorni ? "contorni:" : "") + origine)))].map(b => b.toString(16).padStart(2, "0")).join("");
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS colorati (chiave TEXT PRIMARY KEY, img_id TEXT NOT NULL, creato TEXT NOT NULL)").run();
   if (!c.rifai) {
     const r = await env.DB.prepare("SELECT img_id FROM colorati WHERE chiave = ?").bind(chiave).first();
@@ -259,7 +269,8 @@ async function colora(req, env) {
   }
   if (!(await conta(env, "colora:" + new Date().toISOString().slice(0, 10), MAX_COLORI_AL_GIORNO)))
     return json({ errore: "Per oggi i disegni a colori nuovi sono finiti. Riprova domani." }, 429);
-  const richiesta = PROMPT_COLORA(soggetto) + (c.rifai ? "\n- Scegli una combinazione di colori originale, diversa da quella più ovvia." : "");
+  const richiesta = contorni ? PROMPT_CONTORNI(soggetto) + (c.rifai ? "\n- Dividi in parti diverse dal solito, un po' più numerose." : "")
+    : PROMPT_COLORA(soggetto) + (c.rifai ? "\n- Scegli una combinazione di colori originale, diversa da quella più ovvia." : "");
   for (let tentativo = 0; tentativo < 2; tentativo++) {
     try {
       const g = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL_FOTO || MODELLO_FOTO}:generateContent`, {
@@ -332,6 +343,7 @@ export default {
     if (url.pathname.startsWith("/immagine/") && req.method === "GET") return immagine(url.pathname.slice(10), env);
     if (url.pathname === "/punto-croce" && req.method === "POST") return puntoCroce(req, env);
     if (url.pathname === "/colora" && req.method === "POST") return colora(req, env);
+    if (url.pathname === "/contorni" && req.method === "POST") return colora(req, env, true);
     if (url.pathname === "/rest/v1/schemi") return schemi(req, env, url);
     if (url.pathname !== "/rest/v1/disegni") return json({ errore: "non trovato" }, 404);
 

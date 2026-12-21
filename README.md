@@ -8,7 +8,7 @@ Web app open source per il ricamo: scegli un soggetto, l'app lo mostra come dise
 - **Soggetto nuovo:** se non è nella galleria l'app chiede «Lo disegno io?»; con **OK** lo disegna. Poi puoi chiedere modifiche a parole o a voce («più stilizzato», «da sommelier», «fanne un altro»), finché ti piace.
 - **Da una foto 📷:** scatti o scegli una foto e Gemini Flash Image (Google) la ridisegna a linee nello stesso stile; poi puoi chiedere modifiche come per gli altri. Tetto di 50 disegni da foto al giorno, perché le immagini costano qualche centesimo. La foto non viene salvata: sul server resta solo il disegno.
 - **Galleria condivisa:** un disegno nuovo, da parola o da foto, entra nella galleria («I disegni fatti») solo quando scegli «Ricalca»; le versioni intermedie non si salvano e con «Scarta» lo butti via. La galleria la vede chiunque apra l'app.
-- **Ricalca:** outline bianco su schermo nero, oppure disegno **a colori** su bianco (lo colora Gemini la prima volta, poi resta pronto per tutti; «Altri colori» ne fa un altro). Un dito sposta il disegno, due dita lo ingrandiscono o rimpiccioliscono; il cursore regola lo spessore della linea. Con **OK** si blocca tutto: nessun tocco sposta o ingrandisce più il disegno mentre ricalchi. Per uscire tieni premuto **Fatto** per 3 secondi.
+- **Ricalca:** outline bianco su schermo nero, oppure outline **a colori**: il disegno è diviso in parti (testa, zampe, foglie…), si tocca una parte e si sceglie il suo colore. «Altri colori» li cambia tutti, «Altre parti» lo divide in un altro modo. Un dito sposta il disegno, due dita lo ingrandiscono o rimpiccioliscono; il cursore regola lo spessore della linea. Con **OK** si blocca tutto: nessun tocco sposta o ingrandisce più il disegno mentre ricalchi. Per uscire tieni premuto **Fatto** per 3 secondi.
 - **Libreria condivisa:** ogni disegno ricalcato finisce nella libreria comune, con il più recente in alto.
 
 ### Punto croce
@@ -24,7 +24,7 @@ L'interruttore in alto passa da **Ricalco** a **Punto croce**.
 - **Galleria degli schemi:** uno schema entra nella galleria comune solo con «Salva schema». «Scarta» lo butta via.
 - I colori dei fili sono indicativi: vengono da [sharlagelfand/dmc](https://github.com/sharlagelfand/dmc) (dati di adrianj/CrossStitchCreator) e da [hypercompetent/xstitch](https://github.com/hypercompetent/xstitch). Ogni schermo li mostra un po' diversi.
 
-Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `puntocroce.js`, `fili.js`, `negozio.js` (fili DMC → prodotti di Spazio Ricamo, per la sezione «Da comprare»), `icone.js`, `config.js`.
+Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `contorni.js` (parti dell'outline a colori), `puntocroce.js`, `fili.js`, `negozio.js` (fili DMC → prodotti di Spazio Ricamo, per la sezione «Da comprare»), `icone.js`, `config.js`.
 
 ## Metterla online
 

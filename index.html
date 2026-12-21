@@ -125,9 +125,14 @@ body.modo-pc .solo-ricalco{display:none!important}
 .tela-pc canvas{width:100%;height:100%}
 .tondo-testo{background:#fff2;color:#fff}
 .tipo button[aria-pressed=true]{background:var(--inchiostro);color:var(--bianco)}
-#ricalco.a-colori{background:#fff}
-#ricalco.a-colori .esci,#ricalco.a-colori #altriColori{background:#000a}
-#ricalco.a-colori #fatto{background:#0001;color:#0009}
+#palco{background:#000;isolation:isolate}
+.campo-colori{position:absolute;left:50%;top:50%;mix-blend-mode:multiply;pointer-events:none}
+.strumenti-colori{display:grid;gap:10px;justify-items:center}
+.strumenti-colori p{margin:0;font:400 22px/1.1 "Patrick Hand",cursive}
+.strumenti-colori button.tondo-testo{min-height:40px;font-size:15px}
+.paletta{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:min(94vw,820px)}
+.paletta button{width:36px;height:36px;min-height:36px;padding:0;box-shadow:0 0 0 2px #0008}
+.paletta button[aria-pressed=true]{box-shadow:0 0 0 3px #000,0 0 0 6px #fff}
 .attesa-colori{position:absolute;left:0;right:0;top:36%;transform:translateY(-50%);padding:0 24px}
 #ok:disabled{opacity:.4}
 #pc{position:fixed;inset:0;background:var(--lino);z-index:8;display:flex;flex-direction:column}
@@ -307,9 +312,14 @@ a.bottone{display:inline-grid;place-items:center;min-height:48px;padding:0 22px;
   <div id="palco"></div>
   <button type="button" class="esci" id="annulla" data-icona="arrow-left">Esci</button>
   <div class="comandi" id="comandi">
-    <div class="riga"><div class="segmenti tipo" role="group" aria-label="Tipo di disegno"><button type="button" id="tipoOutline" aria-pressed="true">Outline bianco</button><button type="button" id="tipoColori" aria-pressed="false">A colori</button></div><button type="button" class="tondo-testo nascosto" id="altriColori">Altri colori</button><label>Linea <input type="range" id="spessore" min="1" max="12" value="4"></label></div>
+    <div class="strumenti-colori nascosto" id="strumentiColori">
+      <p id="aiutoColori"></p>
+      <div class="paletta nascosto" id="paletta" role="group" aria-label="Colori"></div>
+      <div class="riga" id="tuttiColori"><button type="button" class="tondo-testo" id="altriColori">Altri colori</button><button type="button" class="tondo-testo" id="altreParti">Altre parti</button></div>
+    </div>
+    <div class="riga"><div class="segmenti tipo" role="group" aria-label="Tipo di disegno"><button type="button" id="tipoOutline" aria-pressed="true">Outline bianco</button><button type="button" id="tipoColori" aria-pressed="false">A colori</button></div><label>Linea <input type="range" id="spessore" min="1" max="12" value="4"></label></div>
     <div class="riga"><button type="button" id="ok">OK</button><button type="button" class="tondo-testo" id="faiPCRicalco" data-icona="grid-3x3">Punto croce</button></div>
-    <p class="nota">Scegli outline bianco o a colori e lo spessore della linea, pizzica con due dita per la grandezza, sposta con un dito. Con OK si blocca tutto: appoggia il tessuto e ricalca, il disegno non si muove più. Per uscire tieni premuto «Fatto» in alto a destra per 3 secondi.</p>
+    <p class="nota" id="notaRicalco">Scegli outline bianco o a colori, lo spessore della linea, pizzica con due dita per la grandezza, sposta con un dito. Con OK si blocca tutto: appoggia il tessuto e ricalca, il disegno non si muove più. Per uscire tieni premuto «Fatto» in alto a destra per 3 secondi.</p>
   </div>
   <div id="blocco" class="nascosto"></div>
   <button type="button" id="fatto" class="nascosto"><span>Fatto · tieni premuto</span></button>
@@ -377,6 +387,7 @@ a.bottone{display:inline-grid;place-items:center;min-height:48px;padding:0 22px;
 
 <script src="config.js"></script>
 <script src="icone.js"></script>
+<script src="contorni.js"></script>
 <script src="app.js"></script>
 <script src="fili.js"></script>
 <script src="negozio.js"></script>
