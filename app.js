@@ -585,6 +585,11 @@ function aggiornaR() {
   svgR.style.width = svgR.style.height = lato + "px";
   svgR.style.transform = `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))`;
   svgR.querySelectorAll("path").forEach(p => p.style.strokeWidth = $("spessore").value + "px");
+  if (svgR.dataset.colori) {   // a colori: il cursore ingrossa i contorni scuri dell'immagine
+    const r = Math.max(0, (+$("spessore").value - 4) / 2) * 100 / lato;
+    svgR.querySelector("image").setAttribute("filter", `url(#${svgR.dataset.colori}${r > 0 ? "s" : ""})`);
+    if (r > 0) svgR.querySelector("feMorphology").setAttribute("radius", r.toFixed(3));
+  }
   const f = svgR.dataset.foto;
   if (f) {   // disegno da foto: la sfumatura porta la linea dell'immagine circa allo spessore scelto in px
     const manca = Math.max(0, +$("spessore").value - LINEA_FOTO * lato / 100);
@@ -595,14 +600,89 @@ function apriRicalco(d) {
   if (d !== corrente) base = d;
   corrente = d;
   pos = { x: 0, y: 0 }; scala = 0.7;
-  svgR = svgDi(d, { linea: +$("spessore").value, ricalco: true });
-  $("palco").replaceChildren(svgR);
+  mostraOutline();
   $("ricalco").classList.remove("nascosto");
   $("comandi").classList.remove("nascosto"); $("annulla").classList.remove("nascosto");
   $("blocco").classList.add("nascosto"); $("fatto").classList.add("nascosto");
+  pos.y = -$("comandi").offsetHeight / 2;   // al centro della parte libera, sopra i comandi
   aggiornaR();
 }
-$("spessore").addEventListener("input", aggiornaR);
+
+/* outline bianco su nero, oppure disegno a colori su bianco (Gemini colora il disegno una volta, poi si riusa) */
+let giroColori = 0;   // cambia a ogni scelta: una risposta arrivata tardi non copre il disegno nuovo
+const LATO_PNG = 1024, MARGINE_PNG = 0.07;
+function segnaTipo(colori, attesa = false) {
+  $("tipoOutline").setAttribute("aria-pressed", String(!colori)); $("tipoColori").setAttribute("aria-pressed", String(colori));
+  $("altriColori").classList.toggle("nascosto", !colori || attesa);
+  $("ok").disabled = attesa;
+  $("ricalco").classList.toggle("a-colori", colori && !attesa);
+}
+function mostraOutline() {
+  giroColori++;
+  svgR = svgDi(corrente, { linea: +$("spessore").value, ricalco: true });
+  $("palco").replaceChildren(svgR);
+  segnaTipo(false);
+  aggiornaR();
+}
+const caricaImg = url => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = no; i.src = url; });
+// il disegno come PNG, linee nere su bianco; quelli a tratti lasciano un margine attorno
+async function pngDi(d) {
+  const c = document.createElement("canvas"); c.width = c.height = LATO_PNG;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, LATO_PNG, LATO_PNG);
+  if (d.img_id || d.img) x.drawImage(await caricaImg(urlImmagine(d)), 0, 0, LATO_PNG, LATO_PNG);
+  else {
+    const [vx, vy, vw, vh] = (VB_OK.test(d.vb || "") ? d.vb : "0 0 24 24").split(" ").map(Number);
+    const L = Math.max(vw, vh), k = LATO_PNG * (1 - 2 * MARGINE_PNG) / L;
+    x.translate(LATO_PNG / 2, LATO_PNG / 2); x.scale(k, k); x.translate(-(vx + vw / 2), -(vy + vh / 2));
+    x.strokeStyle = "#000"; x.lineCap = x.lineJoin = "round"; x.lineWidth = 9 / k;
+    for (const t of pulisci(d.tratti)) x.stroke(new Path2D(aMano(t, L)));
+  }
+  return c.toDataURL("image/png").split(",")[1];
+}
+function svgColori(url, d) {
+  const s = document.createElementNS(NS, "svg"), id = "pc" + (++nFiltri);
+  // stessa grandezza dell'outline: si toglie il margine lasciato nel PNG
+  const lato = d.img_id || d.img ? 100 : 100 / (1 - 2 * MARGINE_PNG), da = (100 - lato) / 2, b = lato * 0.01;
+  s.setAttribute("viewBox", "0 0 100 100"); s.setAttribute("aria-hidden", "true");
+  s.dataset.colori = id;
+  // il bianco quasi bianco dell'immagine diventa bianco pieno, come lo sfondo; il secondo filtro ingrossa anche le linee
+  const bianco = `<feComponentTransfer>${["R", "G", "B"].map(k => `<feFunc${k} type="linear" slope="1.06"/>`).join("")}</feComponentTransfer>`;
+  const filtro = (n, dentro) => `<filter id="${n}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">${dentro}</filter>`;
+  s.innerHTML = `<defs>${filtro(id, bianco)}${filtro(id + "s", bianco + '<feMorphology operator="erode" radius="0.1"/>')}
+    <clipPath id="${id}c"><rect x="${da + b}" y="${da + b}" width="${lato - 2 * b}" height="${lato - 2 * b}"/></clipPath></defs>
+    <g clip-path="url(#${id}c)"><image x="${da}" y="${da}" width="${lato}" height="${lato}"/></g>`;
+  s.querySelector("image").setAttribute("href", url);
+  return s;
+}
+async function mostraColori(rifai = false) {
+  const giro = ++giroColori, d = corrente;
+  segnaTipo(true, true);
+  const st = document.createElement("div"); st.className = "stato attesa-colori";
+  svgR = null; $("palco").replaceChildren(st);
+  const ferma = contoAllaRovescia(st, 15, rifai ? "Cerco altri colori" : "Lo sto colorando");
+  try {
+    const r = await fetch(BASE_SERVER + "/colora", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ disegno: await pngDi(d), soggetto: d.titolo, rifai, ...(d.img_id ? { img_id: d.img_id } : { tratti: d.tratti }) }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.img_id) throw new Error(j.errore || "I colori non sono venuti. Riprova.");
+    const url = BASE_SERVER + "/immagine/" + j.img_id;
+    await caricaImg(url);
+    if (giro !== giroColori) return;
+    svgR = svgColori(url, d);
+    $("palco").replaceChildren(svgR);
+    segnaTipo(true);
+    aggiornaR();
+  } catch (e) {
+    if (giro !== giroColori) return;
+    ferma();
+    st.textContent = e.name === "Error" ? e.message : "I colori non sono venuti. Controlla la connessione e riprova.";
+    setTimeout(() => { if (giro === giroColori) mostraOutline(); }, 3000);
+  } finally { ferma(); }
+}
+$("tipoOutline").addEventListener("click", mostraOutline);
+$("tipoColori").addEventListener("click", () => { if ($("tipoColori").getAttribute("aria-pressed") !== "true") mostraColori(); });
+$("altriColori").addEventListener("click", () => mostraColori(true));
+$("spessore").addEventListener("input", () => svgR && aggiornaR());
 const inPiedi = () => innerHeight > innerWidth;
 const fissa = lato => { fermo = { lato, x: innerWidth / 2, y: innerHeight / 2, inPiedi: inPiedi() }; };
 addEventListener("resize", () => {
@@ -637,7 +717,7 @@ R.addEventListener("pointermove", e => {
   if (!q) return;
   q.x = e.clientX; q.y = e.clientY;
   const p = [...dita.values()];
-  if (!gesto || p.length !== gesto.n) return;
+  if (!svgR || !gesto || p.length !== gesto.n) return;
   if (gesto.n === 1) pos = { x: gesto.pos.x + p[0].x - gesto.x, y: gesto.pos.y + p[0].y - gesto.y };
   else {
     const [a, b] = p;
@@ -653,6 +733,7 @@ R.addEventListener("wheel", e => { if (bloccato || !svgR) return; e.preventDefau
 
 function chiudiRicalco() {
   sblocca();
+  giroColori++;   // se stava colorando, il risultato non serve più
   dita.clear(); gesto = null;
   $("ricalco").classList.add("nascosto");
 }
@@ -669,6 +750,7 @@ for (const ev of ["touchstart", "touchmove", "touchend", "gesturestart", "gestur
   document.addEventListener(ev, ferma, { passive: false, capture: true });
 
 async function blocca() {
+  if (!svgR) return;
   bloccato = true;
   dita.clear(); gesto = null;
   fissa(Math.min(innerWidth, innerHeight) * scala); aggiornaR();

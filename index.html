@@ -124,6 +124,12 @@ body.modo-pc .solo-ricalco{display:none!important}
 .tela-pc{padding:6%;background:#f7f2e8;box-shadow:inset 0 0 0 1px var(--lino2)}
 .tela-pc canvas{width:100%;height:100%}
 .tondo-testo{background:#fff2;color:#fff}
+.tipo button[aria-pressed=true]{background:var(--inchiostro);color:var(--bianco)}
+#ricalco.a-colori{background:#fff}
+#ricalco.a-colori .esci,#ricalco.a-colori #altriColori{background:#000a}
+#ricalco.a-colori #fatto{background:#0001;color:#0009}
+.attesa-colori{position:absolute;left:0;right:0;top:36%;transform:translateY(-50%);padding:0 24px}
+#ok:disabled{opacity:.4}
 #pc{position:fixed;inset:0;background:var(--lino);z-index:8;display:flex;flex-direction:column}
 .pc-barra{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));border-bottom:1px solid var(--lino2)}
 .pc-barra h2{margin:0 6px;font-size:28px;flex:1 1 160px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -301,9 +307,9 @@ a.bottone{display:inline-grid;place-items:center;min-height:48px;padding:0 22px;
   <div id="palco"></div>
   <button type="button" class="esci" id="annulla" data-icona="arrow-left">Esci</button>
   <div class="comandi" id="comandi">
-    <div class="riga"><label>Linea <input type="range" id="spessore" min="1" max="12" value="4"></label></div>
+    <div class="riga"><div class="segmenti tipo" role="group" aria-label="Tipo di disegno"><button type="button" id="tipoOutline" aria-pressed="true">Outline bianco</button><button type="button" id="tipoColori" aria-pressed="false">A colori</button></div><button type="button" class="tondo-testo nascosto" id="altriColori">Altri colori</button><label>Linea <input type="range" id="spessore" min="1" max="12" value="4"></label></div>
     <div class="riga"><button type="button" id="ok">OK</button><button type="button" class="tondo-testo" id="faiPCRicalco" data-icona="grid-3x3">Punto croce</button></div>
-    <p class="nota">Scegli lo spessore della linea, pizzica con due dita per la grandezza, sposta con un dito. Con OK si blocca tutto: appoggia il tessuto e ricalca, il disegno non si muove più. Per uscire tieni premuto «Fatto» in alto a destra per 3 secondi.</p>
+    <p class="nota">Scegli outline bianco o a colori e lo spessore della linea, pizzica con due dita per la grandezza, sposta con un dito. Con OK si blocca tutto: appoggia il tessuto e ricalca, il disegno non si muove più. Per uscire tieni premuto «Fatto» in alto a destra per 3 secondi.</p>
   </div>
   <div id="blocco" class="nascosto"></div>
   <button type="button" id="fatto" class="nascosto"><span>Fatto · tieni premuto</span></button>

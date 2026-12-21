@@ -8,7 +8,7 @@ Web app open source per il ricamo: scegli un soggetto, l'app lo mostra come dise
 - **Soggetto nuovo:** se non è nella galleria l'app chiede «Lo disegno io?»; con **OK** lo disegna. Poi puoi chiedere modifiche a parole o a voce («più stilizzato», «da sommelier», «fanne un altro»), finché ti piace.
 - **Da una foto 📷:** scatti o scegli una foto e Gemini Flash Image (Google) la ridisegna a linee nello stesso stile; poi puoi chiedere modifiche come per gli altri. Tetto di 50 disegni da foto al giorno, perché le immagini costano qualche centesimo. La foto non viene salvata: sul server resta solo il disegno.
 - **Galleria condivisa:** un disegno nuovo, da parola o da foto, entra nella galleria («I disegni fatti») solo quando scegli «Ricalca»; le versioni intermedie non si salvano e con «Scarta» lo butti via. La galleria la vede chiunque apra l'app.
-- **Ricalca:** schermo nero e linea bianca. Un dito sposta il disegno, due dita lo ingrandiscono o rimpiccioliscono; il cursore regola lo spessore della linea. Con **OK** si blocca tutto: nessun tocco sposta o ingrandisce più il disegno mentre ricalchi. Per uscire tieni premuto **Fatto** per 3 secondi.
+- **Ricalca:** outline bianco su schermo nero, oppure disegno **a colori** su bianco (lo colora Gemini la prima volta, poi resta pronto per tutti; «Altri colori» ne fa un altro). Un dito sposta il disegno, due dita lo ingrandiscono o rimpiccioliscono; il cursore regola lo spessore della linea. Con **OK** si blocca tutto: nessun tocco sposta o ingrandisce più il disegno mentre ricalchi. Per uscire tieni premuto **Fatto** per 3 secondi.
 - **Libreria condivisa:** ogni disegno ricalcato finisce nella libreria comune, con il più recente in alto.
 
 ### Punto croce

@@ -6,6 +6,7 @@
 //   POST /da-foto          → disegno da una foto (Gemini Flash Image, immagine)
 //   GET  /immagine/<id>    → l'immagine di un disegno fatto da foto
 //   POST /punto-croce      → immagine a colori piatti per uno schema a punto croce (da parola, foto o disegno)
+//   POST /colora           → versione a colori di un disegno del ricalco (fatta una volta, poi riusata)
 //   GET/POST /rest/v1/schemi → galleria condivisa degli schemi a punto croce accettati
 // Niente modifiche né cancellazioni dall'app: si fanno dal pannello Cloudflare (D1).
 
@@ -232,6 +233,56 @@ async function puntoCroce(req, env) {
   return json({ errore: "Lo schema non è venuto. Riprova." }, 502);
 }
 
+// ---------- disegni del ricalco a colori: ogni disegno si colora una volta sola e resta per tutti ----------
+const MAX_COLORI_AL_GIORNO = 60;
+const PROMPT_COLORA = s => `Questo è un disegno a linea per ricamo${s ? ` di "${s}"` : ""}. Coloralo e basta.
+- Tieni ESATTAMENTE le stesse linee nella stessa posizione, con la stessa grandezza e lo stesso margine intorno: non ridisegnare, non spostare, non ingrandire, non aggiungere e non togliere niente.
+- Contorni neri, netti, continui, dello stesso spessore dell'originale.
+- Riempi le zone con colori piatti, vivaci e luminosi adatti al soggetto (al massimo 10 colori, come fili da ricamo). Anche i decorini piccoli sono colorati. Evita i riempimenti neri o molto scuri: le linee devono restare leggibili.
+- Nessuna sfumatura, ombra, texture, griglia o testo. Sfondo bianco pieno e uniforme. Formato quadrato.`;
+
+async function colora(req, env) {
+  const testo = await req.text();
+  if (testo.length > 3000000) return json({ errore: "Il disegno è troppo grande." }, 413);
+  let c = {};
+  try { c = JSON.parse(testo); } catch {}
+  const soggetto = pulito(c.soggetto, 80).slice(0, 80);
+  const disegno = typeof c.disegno === "string" && /^[A-Za-z0-9+/=]{100,}$/.test(c.disegno) ? c.disegno : "";
+  const origine = typeof c.img_id === "string" && /^[a-f0-9-]{36}$/.test(c.img_id) ? c.img_id
+    : Array.isArray(c.tratti) && c.tratti.length ? JSON.stringify(c.tratti) : "";
+  if (!disegno || !origine) return json({ errore: "Manca il disegno." }, 400);
+  const chiave = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(origine)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS colorati (chiave TEXT PRIMARY KEY, img_id TEXT NOT NULL, creato TEXT NOT NULL)").run();
+  if (!c.rifai) {
+    const r = await env.DB.prepare("SELECT img_id FROM colorati WHERE chiave = ?").bind(chiave).first();
+    if (r) return json({ img_id: r.img_id });
+  }
+  if (!(await conta(env, "colora:" + new Date().toISOString().slice(0, 10), MAX_COLORI_AL_GIORNO)))
+    return json({ errore: "Per oggi i disegni a colori nuovi sono finiti. Riprova domani." }, 429);
+  const richiesta = PROMPT_COLORA(soggetto) + (c.rifai ? "\n- Scegli una combinazione di colori originale, diversa da quella più ovvia." : "");
+  for (let tentativo = 0; tentativo < 2; tentativo++) {
+    try {
+      const g = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL_FOTO || MODELLO_FOTO}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_KEY },
+        body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: "image/png", data: disegno } }, { text: richiesta }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1" } } }),
+      });
+      if (g.status === 402) return json({ errore: "Il disegnatore è fermo: è finito il credito di Gemini. Va ricaricato su Google AI Studio." }, 503);
+      if (!g.ok) continue;
+      const j = await g.json();
+      const img = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).find(p => p.inlineData || p.inline_data);
+      if (!img) continue;
+      const dati = img.inlineData || img.inline_data, id = crypto.randomUUID(), ora = new Date().toISOString();
+      await env.DB.prepare("INSERT INTO immagini (id, tipo, dati, salvata, creato) VALUES (?, ?, ?, 1, ?)")
+        .bind(id, dati.mimeType || dati.mime_type || "image/png", daBase64(dati.data), ora).run();
+      await env.DB.prepare("INSERT INTO colorati (chiave, img_id, creato) VALUES (?, ?, ?) ON CONFLICT(chiave) DO UPDATE SET img_id = excluded.img_id, creato = excluded.creato")
+        .bind(chiave, id, ora).run();
+      return json({ img_id: id });
+    } catch {}
+  }
+  return json({ errore: "I colori non sono venuti. Riprova." }, 502);
+}
+
 // galleria degli schemi: {titolo, w, h, colori:[numeri DMC], celle: una lettera per quadretto ("." = vuoto), img_id?}
 const CELLE_OK = /^[.A-Za-z0-9]+$/;
 async function schemi(req, env, url) {
@@ -280,6 +331,7 @@ export default {
     if (url.pathname === "/da-foto" && req.method === "POST") return daFoto(req, env);
     if (url.pathname.startsWith("/immagine/") && req.method === "GET") return immagine(url.pathname.slice(10), env);
     if (url.pathname === "/punto-croce" && req.method === "POST") return puntoCroce(req, env);
+    if (url.pathname === "/colora" && req.method === "POST") return colora(req, env);
     if (url.pathname === "/rest/v1/schemi") return schemi(req, env, url);
     if (url.pathname !== "/rest/v1/disegni") return json({ errore: "non trovato" }, 404);
 
