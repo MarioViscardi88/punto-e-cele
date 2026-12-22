@@ -26,7 +26,7 @@ L'interruttore in alto passa da **Ricalco** a **Punto croce**.
 - **Galleria degli schemi:** uno schema entra nella galleria comune solo con «Salva schema». «Scarta» lo butta via.
 - I colori dei fili sono indicativi: vengono da [sharlagelfand/dmc](https://github.com/sharlagelfand/dmc) (dati di adrianj/CrossStitchCreator) e da [hypercompetent/xstitch](https://github.com/hypercompetent/xstitch). Ogni schermo li mostra un po' diversi.
 
-Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `contorni.js` (parti dell'outline a colori), `puntocroce.js`, `fili.js`, `negozio.js` (fili DMC → prodotti di Spazio Ricamo, per la sezione «Da comprare»), `icone.js`, `config.js`.
+Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `contorni.js` (parti dell'outline a colori), `puntocroce.js`, `fili.js`, `negozio.js` (fili DMC → prodotti di Spazio Ricamo, per la sezione «Da comprare»; «Aggiungi tutti» usa il loro `checkout-link` di WooCommerce, che sostituisce il carrello), `icone.js`, `config.js`.
 
 ## Metterla online
 

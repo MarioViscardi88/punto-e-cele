@@ -388,7 +388,17 @@ const PC = (() => {
     const tot = voci.reduce((s, v) => s + v.q, 0);
     const tw = Math.ceil(S.w / t.c * 2.54 + 10), th = Math.ceil(S.h / t.c * 2.54 + 10);
     const testa = document.createElement("p"); testa.className = "pc-compra-testa";
-    testa.innerHTML = `<b>${tot} matassine</b> · circa ${euro(tot * N.prezzo)} da <a href="${N.sito}" target="spazioricamo">${N.nome}</a> (spedizione gratis da ${N.gratisDa} €). Tocca <b>Aggiungi</b> su ogni filo: si apre il loro sito con le matassine nel carrello. Alla fine apri il carrello e paghi lì.`;
+    testa.innerHTML = `<b>${tot} matassine</b> · circa ${euro(tot * N.prezzo)} da <a href="${N.sito}" target="spazioricamo">${N.nome}</a> (spedizione gratis da ${N.gratisDa} €). Con <b>Aggiungi tutti</b> si apre il loro sito con tutte le matassine già dentro, e paghi lì.`;
+    const colNegozio = voci.filter(v => v.id), senza = voci.length - colNegozio.length;
+    const tutti = document.createElement("div"); tutti.className = "compra-tutti";
+    if (colNegozio.length) {
+      tutti.innerHTML = `<a class="bottone" href="${N.tutti}?products=${colNegozio.map(v => v.id + ":" + v.q).join(",")}" target="spazioricamo">Aggiungi tutti</a>
+        <small>Il carrello riparte da questi fili: tela e ago aggiungili dopo.${senza ? ` ${senza === 1 ? "Un filo non è" : senza + " fili non sono"} nel loro catalogo: cercal${senza === 1 ? "o" : "i"} qui sotto.` : ""}</small>`;
+      tutti.querySelector("a").addEventListener("click", () => {
+        localStorage.setItem(chiaveCarrello(), JSON.stringify(colNegozio.map(v => v.f.d)));
+        setTimeout(() => compra(conta), 300);   // dopo che il link si è aperto
+      });
+    }
     const righe = voci.map(v => {
       const r = document.createElement("div"); r.className = "compra-riga" + (messi.has(v.f.d) ? " messo" : "");
       const url = v.id ? `${N.carrello}?add-to-cart=${v.id}&quantity=${v.q}` : `${N.sito}?s=${encodeURIComponent("DMC " + v.f.d)}&post_type=product`;
@@ -408,7 +418,7 @@ const PC = (() => {
     tasti.innerHTML = `<a class="bottone" href="${N.carrello}" target="spazioricamo">Apri il carrello</a>
       <button type="button" class="chiaro" id="pcCopiaLista">Copia la lista</button>
       ${messi.size ? `<button type="button" class="chiaro" id="pcRicomincia">Ricomincia</button>` : ""}`;
-    box.replaceChildren(testa, ...righe, altro, tasti);
+    box.replaceChildren(testa, tutti, ...righe, altro, tasti);
     $("pcCopiaLista").addEventListener("click", async e => {
       const testo = [`Punto croce «${S.titolo}» — ${S.w} × ${S.h} punti`, ...voci.map(v => `DMC ${v.f.d} (${v.f.n}) × ${v.q} matassin${v.q > 1 ? "e" : "a"}`),
         `Tela ${t.n}: almeno ${tw} × ${th} cm`, `Ago da punto croce n. ${AGHI[opz.tessuto]}`].join("\n");

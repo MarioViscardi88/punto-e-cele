@@ -5,6 +5,7 @@ window.NEGOZIO = {
   nome: "Spazio Ricamo",
   sito: "https://www.spazioricamo.it/",
   carrello: "https://www.spazioricamo.it/carrello/",
+  tutti: "https://www.spazioricamo.it/checkout-link/",   // ?products=ID:N,ID:N → carrello con solo questi prodotti, poi la cassa (WooCommerce 10+)
   aida: "https://www.spazioricamo.it/categoria-prodotto/tessuti/aida/",
   aghi: "https://www.spazioricamo.it/categoria-prodotto/accessori/aghi-da-ricamo/",
   prezzo: 1.35,
