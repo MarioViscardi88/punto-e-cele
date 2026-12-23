@@ -1,5 +1,5 @@
 /* Punto e Cele — app.js
-   Disegni a linea in stile ricamo naif, da ricalcare con il tessuto appoggiato allo schermo.
+   Disegni a linea in stile ricamo naif, da seguire con il tessuto appoggiato allo schermo.
    Licenza MIT. Disegni pronti: Lucide (ISC). */
 {
 const $ = id => document.getElementById(id);
@@ -297,7 +297,7 @@ const DISEGNATORE = (CFG.disegnatore || (CFG.supabaseUrl || "").replace(/\/$/, "
 async function disegnaNuovo(soggetto, modifica = "", precedente = null) {
   let r;
   try {
-    const corpo = { soggetto, modifica, precedente: precedente && { vb: precedente.vb, tratti: precedente.tratti } };
+    const corpo = { soggetto, modifica, tecnica: tecnica(), precedente: precedente && { vb: precedente.vb, tratti: precedente.tratti } };
     r = await fetch(DISEGNATORE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
   } catch { throw new Error("Non riesco a collegarmi. Controlla la connessione e riprova."); }
   const j = await r.json().catch(() => ({}));
@@ -322,7 +322,7 @@ async function riduciFoto(file) {
 async function disegnaDaFoto(foto, modifica = "", precedente = null) {
   let r;
   try {
-    r = await fetch(BASE_SERVER + "/da-foto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ foto, modifica, precedente: precedente?.img_id || null }) });
+    r = await fetch(BASE_SERVER + "/da-foto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ foto, modifica, tecnica: tecnica(), precedente: precedente?.img_id || null }) });
   } catch { throw new Error("Non riesco a collegarmi. Controlla la connessione e riprova."); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.img_id) throw new Error(j.errore || "Il disegno non è venuto. Riprova.");
@@ -332,6 +332,7 @@ async function disegnaDaFoto(foto, modifica = "", precedente = null) {
 /* ---------- home: ricerca ---------- */
 // forza >= 60: il disegno pronto corrisponde a tutte le parole importanti del soggetto
 const FORTE = 60;
+const tecnica = () => document.body.classList.contains("modo-margherita") ? "margherita" : "indietro";
 function mostraRisultati(q) {
   const tutti = cerca(q), forti = tutti.filter(d => d.forza >= FORTE);
   const ris = forti.length ? forti : tutti;
@@ -524,7 +525,7 @@ function storia(box, attuale, mostra, { tieni = false, quanti = 5 } = {}) {
   };
 }
 
-/* ---------- anteprima dei disegni nuovi: si ricalcano o si chiedono modifiche ---------- */
+/* ---------- anteprima dei disegni nuovi: si ricamano o si chiedono modifiche ---------- */
 let corrente = null, base = null, lavoro = false;
 function apriAnteprima(d) {
   base = corrente = d;
@@ -552,7 +553,7 @@ async function produci(titolo, messaggio, fai, secondi = 20, cambia = false) {
   try {
     const d = await fai();
     if (cambia && prima) storiaD.segna(prima); else storiaD.azzera();
-    apriAnteprima({ ...d, giaInLibreria: false });   // in galleria solo quando si sceglie «Ricalca»
+    apriAnteprima({ ...d, giaInLibreria: false });   // in galleria solo quando si sceglie «Ricama»
   } catch (e) {
     ferma();
     st.textContent = e.message || "Qualcosa è andato storto. Riprova.";
@@ -580,7 +581,7 @@ $("formModifica").addEventListener("submit", e => { e.preventDefault(); chiediMo
 document.querySelectorAll("#suggerimenti button").forEach(b => b.addEventListener("click", () => chiediModifica(b.dataset.m)));
 dettatura($("micModifica"), $("modifica"), chiediModifica);
 $("indietro").addEventListener("click", () => $("anteprima").classList.add("nascosto"));
-// «Ricalca»: il disegno è accettato, va nella galleria condivisa e si apre il ricalco
+// «Ricama»: il disegno è accettato, va nella galleria condivisa e si apre a schermo intero
 function ricalcaAccettato() {
   if (!corrente || lavoro) return;
   const d = corrente;
@@ -600,7 +601,14 @@ $("scarta").addEventListener("click", () => {
   $("anteprima").classList.add("nascosto");
 });
 
-/* ---------- ricalco ---------- */
+/* ---------- ricamo: il disegno a schermo intero ---------- */
+// la tecnica la decide l'interruttore in alto: punto indietro (Ricamo) o margherita/catenella (Margherita)
+const PUNTO_MM = { indietro: 3, margherita: 5 };
+let punti = null;   // vista «Punti»: { linee, lato } del disegno aperto; null = si vede la linea
+const mm = () => +$("lunghezza").value;
+// quanti px è un millimetro su questo schermo: una stima, finché non si fa la taratura con la moneta
+const PX_MM = () => { const v = +localStorage.getItem("pec-pxmm"); if (v > 2 && v < 12) return v;
+  if (/iPhone/.test(navigator.userAgent)) return 6.04; return /iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)) ? 5.2 : 4.4; };
 let svgR = null, pos = { x: 0, y: 0 }, scala = 0.7, bloccato = false, wake = null;
 let fermo = null;   // dopo OK: grandezza e posizione in px, che non cambiano più
 const limita = v => Math.min(2.5, Math.max(0.15, v));
@@ -609,7 +617,8 @@ function aggiornaR() {
   svgR.style.left = fermo ? fermo.x + "px" : ""; svgR.style.top = fermo ? fermo.y + "px" : "";
   svgR.style.width = svgR.style.height = lato + "px";
   svgR.style.transform = `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))`;
-  svgR.querySelectorAll("path").forEach(p => p.style.strokeWidth = $("spessore").value + "px");
+  if (punti) disegnaPunti(lato);
+  else svgR.querySelectorAll("path").forEach(p => p.style.strokeWidth = $("spessore").value + "px");
   if (parti) {   // il campo dei colori sta sopra le linee bianche e le tinge (moltiplica)
     const l = lato * parti.scala;
     parti.tela.style.width = parti.tela.style.height = l + "px";
@@ -621,11 +630,67 @@ function aggiornaR() {
     svgR.querySelector(`#${f} feGaussianBlur`).setAttribute("stdDeviation", (0.12 + Math.min(manca, 7) * 0.12 * 100 / lato).toFixed(3));
   }
 }
+// i punti hanno la lunghezza scelta in mm qualunque sia la grandezza del disegno: pizzicando se ne aggiungono o tolgono
+function disegnaPunti(lato) {
+  const k = punti.lato / lato, passo = mm() * PX_MM(), t = tecnica();
+  const filo = Math.min(+$("spessore").value, passo * (t === "margherita" ? 0.1 : 0.4));
+  const p = svgR.querySelector("path");
+  p.setAttribute("d", PUNTI.tracciato(punti.linee, t, passo * k, filo * k, punti.lato, 70 * PX_MM() * k));
+  p.style.strokeWidth = filo + "px";
+}
+function svgRicalco() {
+  if (!punti) return svgDi(corrente, { linea: +$("spessore").value, ricalco: true });
+  const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
+  s.setAttribute("viewBox", punti.vb); s.setAttribute("aria-hidden", "true");
+  p.setAttribute("vector-effect", "non-scaling-stroke"); s.append(p);
+  return s;
+}
+async function lineeDi(d) {
+  if (d.img_id || d.img) return { vb: "0 0 100 100", lato: 100, linee: PUNTI.daImmagine(await telaDi(d)) };
+  const vb = VB_OK.test(d.vb || "") ? d.vb : "0 0 24 24", lato = Math.max(+vb.split(" ")[2], +vb.split(" ")[3]);
+  return { vb, lato, linee: PUNTI.daTratti(pulisci(d.tratti).map(t => aMano(t, lato)), lato) };
+}
+function segnaVista() {
+  $("vistaLinea").setAttribute("aria-pressed", String(!punti)); $("vistaPunti").setAttribute("aria-pressed", String(!!punti));
+  $("rigaPunti").classList.toggle("nascosto", !punti);
+}
+// Linea ↔ Punti: cambia solo il disegno, colori e posizione restano
+async function mostraVista(conPunti) {
+  const d = corrente;
+  let p = null;
+  if (conPunti) {
+    try { p = d._linee || (d._linee = await lineeDi(d)); } catch {}
+    if (d !== corrente || bloccato) return;
+    if (!p || !p.linee.length) { alert("Non riesco a mostrare i punti di questo disegno."); return; }
+  }
+  punti = p; segnaVista();
+  if (!svgR) return;
+  const nuovo = svgRicalco(); svgR.replaceWith(nuovo); svgR = nuovo;
+  pos === posato ? posa() : aggiornaR();
+}
+function scriviLunghezza() { $("lunghezzaMm").textContent = String(mm()).replace(".", ",") + " mm"; }
+function preparaTecnica() {
+  const t = tecnica(), v = +localStorage.getItem("pec-mm-" + t);
+  $("lunghezza").value = v >= 2 && v <= 12 ? v : PUNTO_MM[t];
+  scriviLunghezza(); punti = null; segnaVista();
+}
+$("vistaLinea").addEventListener("click", () => punti && mostraVista(false));
+$("vistaPunti").addEventListener("click", () => !punti && mostraVista(true));
+$("lunghezza").addEventListener("input", () => { scriviLunghezza(); try { localStorage.setItem("pec-mm-" + tecnica(), mm()); } catch {} if (svgR && punti) aggiornaR(); });
+// taratura: il cerchio deve essere grande come una moneta da 1 euro (23,25 mm)
+const MONETA = 23.25;
+const cerchioMoneta = () => { $("moneta").style.width = $("moneta").style.height = $("misuraMoneta").value + "px"; };
+$("tara").addEventListener("click", () => { $("misuraMoneta").value = PX_MM() * MONETA; cerchioMoneta(); $("taratura").classList.remove("nascosto"); });
+$("misuraMoneta").addEventListener("input", cerchioMoneta);
+$("taraNo").addEventListener("click", () => $("taratura").classList.add("nascosto"));
+$("taraOk").addEventListener("click", () => { try { localStorage.setItem("pec-pxmm", $("misuraMoneta").value / MONETA); } catch {} $("taratura").classList.add("nascosto"); if (svgR) aggiornaR(); });
+
 function apriRicalco(d) {
   if (d !== corrente) base = d;
   if (d !== disegnoC) { disegnoC = d; parti = ultimiColori = null; storiaC.azzera(); }
   corrente = d;
   pos = { x: 0, y: 0 }; scala = 0.7;
+  preparaTecnica();
   mostraOutline();
   $("ricalco").classList.remove("nascosto");
   $("comandi").classList.remove("nascosto"); $("annulla").classList.remove("nascosto");
@@ -657,7 +722,7 @@ const chiaveParti = d => {
   return "pec-parti-" + n.toString(36) + "-" + t.length;
 };
 function montaColori(s) {
-  svgR = svgDi(corrente, { linea: +$("spessore").value, ricalco: true });
+  svgR = svgRicalco();
   parti = { ...s, colori: s.colori.slice(), scelta: -1 };
   ultimiColori = null;
   $("palco").replaceChildren(svgR, parti.tela);
@@ -676,7 +741,7 @@ function mostraOutline() {
   giroColori++;
   if (parti) ultimiColori = statoColori();
   parti = null;
-  svgR = svgDi(corrente, { linea: +$("spessore").value, ricalco: true });
+  svgR = svgRicalco();
   $("palco").replaceChildren(svgR);
   segnaTipo(false);
   aggiornaR();
@@ -829,7 +894,7 @@ addEventListener("resize", () => {
 });
 
 // dita sullo schermo, solo prima di OK: uno sposta, due pizzicano per la grandezza.
-// Dopo OK nessun tocco ha effetto (tranne «Fatto» tenuto premuto): mentre si ricalca il disegno non si muove.
+// Dopo OK nessun tocco ha effetto (tranne «Fatto» tenuto premuto): mentre si segue il disegno non si muove.
 const R = $("ricalco"), dita = new Map();
 let gesto = null;
 function nuovoGesto() {
@@ -882,7 +947,7 @@ function chiudiRicalco() {
 $("annulla").addEventListener("click", chiudiRicalco);
 
 // blocco del touch
-// nel ricalco il pizzico deve cambiare la grandezza del disegno, non fare lo zoom della pagina di Safari
+// nel ricamo il pizzico deve cambiare la grandezza del disegno, non fare lo zoom della pagina di Safari
 const inRicalco = () => !$("ricalco").classList.contains("nascosto");
 const ferma = e => {
   if (bloccato && !$("fatto").contains(e.target)) e.preventDefault();

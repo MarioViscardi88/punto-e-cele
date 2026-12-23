@@ -1,5 +1,5 @@
 // Punto e Cele — schemi a punto croce.
-// Un'immagine (fatta da Gemini a colori piatti, una foto o un disegno del ricalco) diventa una griglia di quadretti
+// Un'immagine (fatta da Gemini a colori piatti, una foto o un disegno del ricamo) diventa una griglia di quadretti
 // con i colori dei fili DMC (e l'Anchor più simile). Usa da app.js: $, NS, icona, mettiIcone, svgDi, urlImmagine,
 // riduciFoto, contoAllaRovescia, quando, CFG.
 "use strict";
@@ -498,7 +498,7 @@ const PC = (() => {
     ultimaRichiesta = {};
     produci("La tua foto", async () => ({ titolo: "Dalla foto", fonte: "foto", sorgente: { tipo: "immagine", img: await caricaImmagine("data:image/jpeg;base64," + foto) } }), 1);
   }
-  // da un disegno del ricalco: a un colore (segue le linee) oppure colorato da Gemini
+  // da un disegno del ricamo: a un colore (segue le linee) oppure colorato da Gemini
   function daDisegno(dis, come) {
     if (come === "linea") {
       opz.larghezza = Math.max(opz.larghezza, 80); $("pcLarghezza").value = opz.larghezza; $("pcLarghezzaN").textContent = opz.larghezza;
@@ -576,19 +576,27 @@ const PC = (() => {
     $("pcPagina").textContent = `Pagina ${pagina + 1} di ${tot}`;
   }
 
-  /* ---------- interruttore Ricalco / Punto croce ---------- */
+  /* ---------- interruttore Ricamo / Margherita / Punto croce ---------- */
   const attivo = () => document.body.classList.contains("modo-pc");
-  function imposta(pc) {
-    document.body.classList.toggle("modo-pc", pc);
-    document.querySelectorAll("#interruttore button").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.modo === "pc") === pc)));
-    $("soggetto").placeholder = pc ? "Cosa vuoi a punto croce?" : "Cosa vuoi ricamare?";
-    $("sottotitolo").textContent = pc ? "Schemi a punto croce" : "Scegli il tuo soggetto";
-    try { localStorage.setItem("pec-modo", pc ? "pc" : "ricalco"); } catch {}
-    if (pc) mostraHome();
+  // Ricamo e Margherita hanno gli stessi disegni: cambia la tecnica (come si disegna e come si vedono i punti)
+  const MODI = {
+    ricamo: ["Cosa vuoi ricamare?", "Scegli il tuo soggetto"],
+    margherita: ["Cosa vuoi ricamare?", "Disegni a punto margherita"],
+    pc: ["Cosa vuoi a punto croce?", "Schemi a punto croce"]
+  };
+  function imposta(m) {
+    if (!MODI[m]) m = "ricamo";
+    document.body.classList.toggle("modo-pc", m === "pc");
+    document.body.classList.toggle("modo-margherita", m === "margherita");
+    document.querySelectorAll("#interruttore button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.modo === m)));
+    $("soggetto").placeholder = MODI[m][0];
+    $("sottotitolo").textContent = MODI[m][1];
+    try { localStorage.setItem("pec-modo", m); } catch {}
+    if (m === "pc") mostraHome();
   }
 
   function avvia() {
-    document.querySelectorAll("#interruttore button").forEach(b => b.addEventListener("click", () => imposta(b.dataset.modo === "pc")));
+    document.querySelectorAll("#interruttore button").forEach(b => b.addEventListener("click", () => imposta(b.dataset.modo)));
     $("pcEsci").addEventListener("click", chiudi);
     $("pcScarta").addEventListener("click", () => { if (S && !S.salvato && !confirm("Scartare questo schema? Non verrà salvato.")) return; chiudi(); });
     $("pcSalva").addEventListener("click", async () => {
@@ -626,7 +634,7 @@ const PC = (() => {
     $("pcFotoDiretta").addEventListener("click", () => ultimaFoto && fotoDiretta(ultimaFoto));
     $("pcPrima").addEventListener("click", () => { pagina--; mostraHome(); });
     $("pcDopo").addEventListener("click", () => { pagina++; mostraHome(); });
-    // «Fanne un punto croce» dal ricalco e dall'anteprima dei disegni
+    // «Fanne un punto croce» dal ricamo e dall'anteprima dei disegni
     const scegli = dis => { if (!dis) return; $("pcScelta").dataset.pronto = "1"; sceltaDisegno = dis; $("pcScelta").classList.remove("nascosto"); };
     $("faiPCAnteprima").addEventListener("click", () => scegli(window.PEC.corrente()));
     $("faiPCRicalco").addEventListener("click", () => scegli(window.PEC.corrente()));
@@ -637,13 +645,13 @@ const PC = (() => {
       const f = perNumero[n]; return Object.assign(document.createElement("option"), { value: n, textContent: `DMC ${n} · ${f ? f.n : ""}`, selected: n === opz.coloreLinea });
     }));
     $("pcColoreLinea").addEventListener("change", e => { opz.coloreLinea = e.target.value; });
-    imposta(localStorage.getItem("pec-modo") === "pc");
+    imposta(localStorage.getItem("pec-modo"));
   }
   let sceltaDisegno = null;
   function chiudiAltro() {
     if (!$("ricalco").classList.contains("nascosto")) $("annulla").click();
     $("anteprima").classList.add("nascosto");
-    imposta(true);
+    imposta("pc");
   }
 
   return { avvia, attivo, cerca: daParola, daFoto, fotoDiretta };

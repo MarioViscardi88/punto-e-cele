@@ -3,19 +3,21 @@
 Web app open source per il ricamo: scegli un soggetto, l'app lo mostra come disegno a linea in stile naif, lo metti bianco su nero sullo schermo dell'iPad, appoggi il tessuto e lo ricalchi.
 
 - **Cerca o detta** un soggetto (es. «gatto», «barca a vela», «falce e martello»).
-- **Oltre 2.000 disegni pronti**, gratis e senza account (da [Lucide](https://lucide.dev), licenza ISC), resi con un tratto a mano libera. Tocchi il disegno e vai subito al ricalco.
+- **Oltre 2.000 disegni pronti**, gratis e senza account (da [Lucide](https://lucide.dev), licenza ISC), resi con un tratto a mano libera. Tocchi il disegno e vai subito al ricamo.
 - **Disegni nuovi con Gemini:** se il soggetto non è tra quelli pronti, l'app lo fa disegnare a Gemini (Google), gratis per chi la usa. La chiave Gemini sta solo sul server della libreria (`libreria-cloudflare/`, secret `GEMINI_KEY`, impostata con `wrangler secret put GEMINI_KEY`), con un tetto di 300 disegni nuovi al giorno.
 - **Soggetto nuovo:** se non è nella galleria l'app chiede «Lo disegno io?»; con **OK** lo disegna. Poi puoi chiedere modifiche a parole o a voce («più stilizzato», «da sommelier», «fanne un altro»), finché ti piace.
 - **Da una foto 📷:** scatti o scegli una foto e Gemini Flash Image (Google) la ridisegna a linee nello stesso stile; poi puoi chiedere modifiche come per gli altri. Tetto di 50 disegni da foto al giorno, perché le immagini costano qualche centesimo. La foto non viene salvata: sul server resta solo il disegno.
-- **Galleria condivisa:** un disegno nuovo, da parola o da foto, entra nella galleria («I disegni fatti») solo quando scegli «Ricalca»; le versioni intermedie non si salvano e con «Scarta» lo butti via. La galleria la vede chiunque apra l'app.
-- **Ricalca:** outline bianco su schermo nero, oppure outline **a colori**: il disegno è diviso in parti (testa, zampe, foglie…), si tocca una parte e si sceglie il suo colore. «Altri colori» li cambia tutti, «Altre parti» lo divide in un altro modo. Un dito sposta il disegno, due dita lo ingrandiscono o rimpiccioliscono; il cursore regola lo spessore della linea. Con **OK** si blocca tutto: nessun tocco sposta o ingrandisce più il disegno mentre ricalchi. Per uscire tieni premuto **Fatto** per 3 secondi.
+- **Galleria condivisa:** un disegno nuovo, da parola o da foto, entra nella galleria («I disegni fatti») solo quando scegli «Ricama»; le versioni intermedie non si salvano e con «Scarta» lo butti via. La galleria la vede chiunque apra l'app.
+- **Ricama:** outline bianco su schermo nero, oppure outline **a colori**: il disegno è diviso in parti (testa, zampe, foglie…), si tocca una parte e si sceglie il suo colore. «Altri colori» li cambia tutti, «Altre parti» lo divide in un altro modo. Un dito sposta il disegno, due dita lo ingrandiscono o rimpiccioliscono; il cursore regola lo spessore della linea. Con **OK** si blocca tutto: nessun tocco sposta o ingrandisce più il disegno mentre ricalchi. Per uscire tieni premuto **Fatto** per 3 secondi.
 - **Torna com'era:** disegni nuovi, colori e schemi a punto croce ricordano gli ultimi 5 stati visti, con le frecce avanti e indietro.
 - **Disegni a colori in galleria:** con OK il disegno a colori entra nei «Disegni fatti» con la miniatura a colori (colonna `colori` della tabella `disegni`).
 - **Libreria condivisa:** ogni disegno ricalcato finisce nella libreria comune, con il più recente in alto.
 
 ### Punto croce
-L'interruttore in alto passa da **Ricalco** a **Punto croce**.
-- **Da dove nasce uno schema:** da una parola, da una foto o da un disegno del ricalco. Il tasto «Fanne un punto croce» offre due versioni: colorata da Gemini come i classici, oppure a un colore che segue le linee.
+L'interruttore in alto ha tre voci: **Ricamo** (punto indietro), **Margherita** (punto margherita e catenella) e **Punto croce**. Ricamo e Margherita hanno la stessa galleria; cambia come vengono disegnati i soggetti nuovi e come si vedono i punti.
+
+Nel disegno a schermo intero «Linea» mostra la linea da seguire, «Punti» i singoli punti (`punti.js`): lunghezza in mm scelta con un cursore (3 mm punto indietro, 5 mm margherita). «Taratura» misura lo schermo con una moneta da 1 euro.
+- **Da dove nasce uno schema:** da una parola, da una foto o da un disegno del ricamo. Il tasto «Fanne un punto croce» offre due versioni: colorata da Gemini come i classici, oppure a un colore che segue le linee.
 - **Come si fa lo schema:** Gemini disegna un'illustrazione a colori piatti, al massimo 80 al giorno. Poi è l'app a trasformarla in quadretti, scegliendo i colori più vicini tra i 428 fili DMC; accanto a ognuno mette l'Anchor più simile. Si regolano:
   - colori, da 2 a 40;
   - larghezza in quadretti o in cm;
@@ -26,7 +28,7 @@ L'interruttore in alto passa da **Ricalco** a **Punto croce**.
 - **Galleria degli schemi:** uno schema entra nella galleria comune solo con «Salva schema». «Scarta» lo butta via.
 - I colori dei fili sono indicativi: vengono da [sharlagelfand/dmc](https://github.com/sharlagelfand/dmc) (dati di adrianj/CrossStitchCreator) e da [hypercompetent/xstitch](https://github.com/hypercompetent/xstitch). Ogni schermo li mostra un po' diversi.
 
-Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `contorni.js` (parti dell'outline a colori), `puntocroce.js`, `fili.js`, `negozio.js` (fili DMC → prodotti di Spazio Ricamo, per la sezione «Da comprare»; «Aggiungi tutti» usa il loro `checkout-link` di WooCommerce, che sostituisce il carrello), `icone.js`, `config.js`.
+Tutto è in file statici, senza passaggi di build: `index.html`, `app.js`, `contorni.js` (parti dell'outline a colori), `punti.js` (dalle linee ai punti), `puntocroce.js`, `fili.js`, `negozio.js` (fili DMC → prodotti di Spazio Ricamo, per la sezione «Da comprare»; «Aggiungi tutti» usa il loro `checkout-link` di WooCommerce, che sostituisce il carrello), `icone.js`, `config.js`.
 
 ## Metterla online
 

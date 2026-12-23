@@ -6,7 +6,7 @@
 //   POST /da-foto          → disegno da una foto (Gemini Flash Image, immagine)
 //   GET  /immagine/<id>    → l'immagine di un disegno fatto da foto
 //   POST /punto-croce      → immagine a colori piatti per uno schema a punto croce (da parola, foto o disegno)
-//   POST /colora           → versione a colori di un disegno del ricalco (fatta una volta, poi riusata)
+//   POST /colora           → versione a colori di un disegno del ricamo (fatta una volta, poi riusata)
 //   POST /contorni         → lo stesso disegno con l'outline a colori, una tinta per parte (fatto una volta, poi riusato)
 //   GET/POST /rest/v1/schemi → galleria condivisa degli schemi a punto croce accettati
 // Niente modifiche né cancellazioni dall'app: si fanno dal pannello Cloudflare (D1).
@@ -25,26 +25,41 @@ const D_OK = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]{1,6000}$/;
 
 // ---------- disegni nuovi con Gemini (chiave solo qui, come secret GEMINI_KEY) ----------
 const MAX_AL_GIORNO = 300; // tetto per tutta l'app, per non consumare la chiave
-const PROMPT = s => `Disegna "${s}" come disegno a linea per ricamo, in stile naif.
+// Ogni disegno va cucito davvero: linee poche e larghe. Le regole cambiano con la tecnica.
+const TECNICA = {
+  indietro: `Si ricama a PUNTO INDIETRO: ogni linea diventa una fila di piccoli punti dritti lunghi circa 3 unità. Quindi:
+- Pochi tracciati e lunghi, che la mano segue senza staccarsi: in tutto 8-16, decorini compresi. Se un dettaglio non serve a riconoscere il soggetto, toglilo.
+- Curve larghe e morbide; niente zigzag, riccioli, tratteggi, frange, trame, peli o piume.
+- Nessun dettaglio più piccolo di 5 unità (tranne gli occhi: un cerchietto di raggio 1.5) e almeno 4 unità tra due linee vicine: mai linee doppie o quasi parallele attaccate.`,
+  margherita: `Si ricama a PUNTO MARGHERITA (anellini di filo a goccia, staccati) e catenella (anellini in fila lungo una linea). Quindi:
+- Costruisci il soggetto il più possibile con gocce: ogni petalo, foglia, piuma, ala, spiga, goccia o raggio è UN tracciato chiuso a forma di goccia, a punta dove nasce e tondo in fondo, lungo 7-14 unità e largo circa la metà, per esempio "M50 50 C46 45 46 38 50 37 C54 38 54 45 50 50 Z".
+- I fiori si vedono sempre di fronte, tondi e regolari: 5-8 gocce uguali a raggiera, a distanza uguale una dall'altra, con la punta appoggiata al cerchietto del centro (raggio 2-3). Le gocce non si toccano e non si accavallano mai, né tra loro né con altre linee.
+- Gambi e contorni sono linee singole, lunghe e morbide, da fare a catenella: poche, senza angoli stretti, ad almeno 6 unità una dall'altra.
+- Se il soggetto non è un fiore, prima viene il suo contorno semplice, con proporzioni giuste e riconoscibile al primo sguardo; poi 3-8 gocce ne fanno le parti adatte (orecchie, ali, piume, foglie, raggi) o lo decorano dentro le zone vuote.
+- In tutto 10-30 tracciati. Niente zigzag, tratteggi, trame o dettagli minuscoli.`,
+};
+const tecnicaDi = x => x === "margherita" ? "margherita" : "indietro";
+const PROMPT = (s, tec = "indietro") => `Disegna "${s}" come disegno a linea per ricamo, in stile naif.
 Regole di stile:
 - Solo contorni, nessun riempimento, nessun testo. Un solo colore (non indicarlo).
-- Forme semplici e ingenue, come un bel disegno fatto a mano da un adulto per un ricamo: contorni chiusi con angoli arrotondati, pochi dettagli interni (1-4 linee corte: una fascetta, un riflesso, una riga).
+- Forme semplici e ingenue, come un bel disegno fatto a mano da un adulto per un ricamo: contorni chiusi con angoli arrotondati, al massimo 1-3 linee interne, solo se servono a riconoscerlo.
+${TECNICA[tec]}
 - Se due parti si sovrappongono, quella davanti è intera e la linea di quella dietro si interrompe dove passa sotto.
 - Il soggetto deve essere riconoscibile al primo sguardo.
-- Intorno aggiungi 2-4 decorini piccoli e leggeri: una stellina a 5 punte (contorno), un asterisco, qualche puntino (cerchietto raggio 1.2-1.8), oppure un rametto/spiga se c'entra.
+- Intorno, se c'è posto, 1-2 decorini semplici: ${tec === "margherita" ? "un fiorellino di 5 gocce o due foglioline a goccia" : "una stellina a 5 punte (contorno, raggio almeno 5) o qualche puntino (cerchietto raggio 1.5)"}.
 - Spazio di disegno: viewBox 0 0 100 100, tutto tra 6 e 94. Coordinate con al massimo 1 decimale.
-- Massimo 40 tracciati SVG (attributo d), usa M L C Q A Z.
+- Tracciati SVG (attributo d), usa M L C Q A Z; un tracciato per ogni linea.
 Rispondi SOLO con JSON valido, senza altro testo:
 {"titolo":"nome breve in italiano","tratti":["M...","M..."]}`;
 
 // Modifica: ridisegna partendo dal disegno attuale e dalla richiesta (es. «più stilizzato», «fanne un altro»)
-const PROMPT_MODIFICA = (s, modifica, prec) => `Questo è un disegno a linea per ricamo di "${s}" (viewBox ${prec.vb}), come tracciati SVG:
+const PROMPT_MODIFICA = (s, modifica, prec, tec) => `Questo è un disegno a linea per ricamo di "${s}" (viewBox ${prec.vb}), come tracciati SVG:
 ${JSON.stringify(prec.tratti)}
 
 Richiesta di modifica: "${modifica}"
 
 Ridisegnalo applicando la richiesta. Se chiede un disegno diverso, nuovo o un altro, fai un disegno completamente nuovo dello stesso soggetto, senza ripartire da questo; altrimenti tieni quello che va bene e cambia solo ciò che serve.
-` + PROMPT(s).slice(PROMPT(s).indexOf("Regole di stile:"));
+` + PROMPT(s, tec).slice(PROMPT(s, tec).indexOf("Regole di stile:"));
 
 // ogni disegno nuovo (da parola o da foto) entra subito nella galleria condivisa
 async function inGalleria(env, d) {
@@ -59,7 +74,7 @@ const pulito = (x, max) => String(x || "").replace(/["\n\r`]/g, " ").trim().slic
 async function disegna(req, env) {
   let corpo = {};
   try { corpo = await req.json(); } catch {}
-  const soggetto = pulito(corpo.soggetto, 80), modifica = pulito(corpo.modifica, 200);
+  const soggetto = pulito(corpo.soggetto, 80), modifica = pulito(corpo.modifica, 200), tec = tecnicaDi(corpo.tecnica);
   if (!soggetto || soggetto.length > 80) return json({ errore: "Scrivi un soggetto più breve." }, 400);
   if (modifica.length > 200) return json({ errore: "Scrivi una richiesta più breve." }, 400);
   let prec = null;
@@ -67,7 +82,7 @@ async function disegna(req, env) {
     const p = corpo.precedente, tratti = Array.isArray(p.tratti) ? p.tratti.filter(t => typeof t === "string" && D_OK.test(t)).slice(0, 120) : [];
     if (typeof p.vb === "string" && VB.test(p.vb) && tratti.length && JSON.stringify(tratti).length < 60000) prec = { vb: p.vb, tratti };
   }
-  const testoPrompt = prec ? PROMPT_MODIFICA(soggetto, modifica, prec) : modifica ? PROMPT(`${soggetto} (${modifica})`) : PROMPT(soggetto);
+  const testoPrompt = prec ? PROMPT_MODIFICA(soggetto, modifica, prec, tec) : modifica ? PROMPT(`${soggetto} (${modifica})`, tec) : PROMPT(soggetto, tec);
   const giorno = new Date().toISOString().slice(0, 10);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS uso (giorno TEXT PRIMARY KEY, n INTEGER NOT NULL)").run();
   const r = await env.DB.prepare(
@@ -90,7 +105,7 @@ async function disegna(req, env) {
       const tratti = (Array.isArray(d.tratti) ? d.tratti : []).filter(t => typeof t === "string" && D_OK.test(t)).slice(0, 120);
       if (!tratti.length) continue;
       const nuovo = { titolo: String(d.titolo || soggetto).slice(0, 80), vb: "0 0 100 100", tratti, fonte: "gemini" };
-      return json(nuovo);   // in galleria va solo se l'utente lo ricalca (POST /rest/v1/disegni)
+      return json(nuovo);   // in galleria va solo se l'utente lo accetta (POST /rest/v1/disegni)
     } catch {}
   }
   return json({ errore: "Il disegno non è venuto. Riprova." }, 502);
@@ -99,9 +114,11 @@ async function disegna(req, env) {
 // ---------- disegni da foto con Gemini Flash Image ----------
 const MAX_FOTO_AL_GIORNO = 50; // le immagini costano: tetto più basso
 const MODELLO_FOTO = "gemini-3.1-flash-image";
-const STILE_FOTO = `Linee nere continue e pulite, tutte dello stesso spessore medio, su sfondo bianco pieno. Solo contorni: nessun riempimento, nessuna ombra, nessun grigio, nessun testo nell'immagine.
-Rispetta la posa, le proporzioni, l'espressione e i segni particolari (macchie, motivi, colori resi come linee di confine tra le zone). Ignora lo sfondo.
-Forme semplici e ingenue, pochi dettagli, come un bel disegno fatto a mano da un adulto per un ricamo. Intorno 2-3 decorini piccoli: una stellina, qualche puntino. Formato quadrato, soggetto centrato con margine intorno.`;
+const STILE_FOTO = tec => `Linee nere continue e pulite, tutte dello stesso spessore medio, su sfondo bianco pieno. Solo contorni: nessun riempimento, nessuna ombra, nessun grigio, nessun testo nell'immagine, nessuna cornice o riquadro attorno.
+È lo schema da ricopiare, non il ricamo finito: linee lisce e vuote dentro; NON disegnare filo, punti, cuciture, tessuto o trama.
+Rispetta la posa, le proporzioni e l'espressione; dei segni particolari tieni solo i 2-3 che lo rendono riconoscibile. Ignora lo sfondo.
+${tec === "margherita" ? `Va ricamato a punto margherita e catenella: usa dove si può gocce chiuse, grandi e ben staccate, al massimo 15 (petali, foglie, piume, decorazioni), a punta dove nascono e tonde in fondo; il resto sono poche linee singole, lunghe e morbide.` : `Va ricamato a punto indietro: poche linee singole, lunghe e morbide, ben distanziate tra loro.`} Niente peli, tratteggi, trame, linee doppie o dettagli minuscoli: se un dettaglio non serve a riconoscere il soggetto, toglilo.
+Forme semplici e ingenue, come un bel disegno fatto a mano da un adulto per un ricamo. Intorno al massimo 1-2 decorini semplici. Formato quadrato, soggetto centrato con margine intorno.`;
 const TITOLO_FOTO = `Prima dell'immagine scrivi solo un titolo brevissimo in italiano per il disegno (massimo 4 parole, senza virgolette).`;
 
 const daBase64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -122,7 +139,7 @@ async function daFoto(req, env) {
   try { c = JSON.parse(testo); } catch {}
   const foto = String(c.foto || "");
   if (!/^[A-Za-z0-9+/=]{100,}$/.test(foto)) return json({ errore: "Manca la foto." }, 400);
-  const modifica = pulito(c.modifica, 200);
+  const modifica = pulito(c.modifica, 200), tec = tecnicaDi(c.tecnica);
   if (modifica.length > 200) return json({ errore: "Scrivi una richiesta più breve." }, 400);
   let prec = null;
   if (modifica && typeof c.precedente === "string" && /^[a-f0-9-]{36}$/.test(c.precedente)) {
@@ -139,11 +156,11 @@ async function daFoto(req, env) {
     parti.push({ text: `La prima immagine è la foto originale, la seconda è il disegno a linea per ricamo fatto da quella foto.
 Richiesta di modifica: "${modifica}".
 Rifai il disegno applicando la richiesta. Se chiede un disegno diverso, nuovo o un altro, rifallo da capo dalla foto; altrimenti tieni quello che va bene e cambia solo ciò che serve.
-${STILE_FOTO}
+${STILE_FOTO(tec)}
 ${TITOLO_FOTO}` });
   } else {
     parti.push({ text: `Ridisegna il soggetto principale di questa foto come disegno a linea per ricamo, in stile naif.${modifica ? `\nIn più: ${modifica}.` : ""}
-${STILE_FOTO}
+${STILE_FOTO(tec)}
 ${TITOLO_FOTO}` });
   }
   for (let tentativo = 0; tentativo < 2; tentativo++) {
@@ -168,7 +185,7 @@ ${TITOLO_FOTO}` });
       // le immagini mai salvate in libreria si tolgono dopo 2 giorni
       await env.DB.prepare("DELETE FROM immagini WHERE salvata = 0 AND creato < ?").bind(new Date(Date.now() - 2 * 864e5).toISOString()).run();
       const nuovo = { titolo, vb: "0 0 100 100", tratti: [], fonte: "foto", img_id: id };
-      return json(nuovo);   // in galleria va solo se l'utente lo ricalca (POST /rest/v1/disegni)
+      return json(nuovo);   // in galleria va solo se l'utente lo accetta (POST /rest/v1/disegni)
     } catch {}
   }
   return json({ errore: "Il disegno non è venuto. Riprova." }, 502);
@@ -234,7 +251,7 @@ async function puntoCroce(req, env) {
   return json({ errore: "Lo schema non è venuto. Riprova." }, 502);
 }
 
-// ---------- disegni del ricalco a colori: ogni disegno si colora una volta sola e resta per tutti ----------
+// ---------- disegni del ricamo a colori: ogni disegno si colora una volta sola e resta per tutti ----------
 const MAX_COLORI_AL_GIORNO = 60;
 const PROMPT_COLORA = s => `Questo è un disegno a linea per ricamo${s ? ` di "${s}"` : ""}. Coloralo e basta.
 - Tieni ESATTAMENTE le stesse linee nella stessa posizione, con la stessa grandezza e lo stesso margine intorno: non ridisegnare, non spostare, non ingrandire, non aggiungere e non togliere niente.

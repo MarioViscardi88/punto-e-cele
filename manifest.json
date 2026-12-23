@@ -1,7 +1,7 @@
 {
   "name": "Punto e Cele",
   "short_name": "Punto e Cele",
-  "description": "Disegni a linea in stile ricamo naif da ricalcare sul tessuto appoggiato allo schermo.",
+  "description": "Disegni a linea in stile ricamo naif da seguire sul tessuto appoggiato allo schermo.",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "any",
