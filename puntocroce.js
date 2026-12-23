@@ -375,56 +375,75 @@ const PC = (() => {
     compra(conta);
   }
 
-  /* ---------- da comprare: fili su Spazio Ricamo (un tocco = matassine nel carrello), tela, ago ---------- */
+  /* ---------- da comprare: fili su Spazio Ricamo (spunte e quantità, poi un tocco = tutto nel carrello), tela, ago ---------- */
   const AGHI = [22, 24, 26, 26, 26, 28, 28];   // stesso ordine di TESSUTI
   const euro = n => n.toFixed(2).replace(".", ",") + " €";
-  const chiaveCarrello = () => "pc-carrello-" + (S.id || "nuovo");
+  // scelte per ogni schema: fili tolti (quelli che si hanno in casa) e quantità cambiate a mano
+  const chiaveSpesa = () => "pc-spesa-" + S.id;
+  function spesa() {
+    if (!S.spesa) { try { S.spesa = S.id && JSON.parse(localStorage.getItem(chiaveSpesa())); } catch {} S.spesa = S.spesa || { via: [], q: {} }; }
+    return S.spesa;
+  }
+  const ricordaSpesa = () => { if (S.id) try { localStorage.setItem(chiaveSpesa(), JSON.stringify(S.spesa)); } catch {} };
+  const matassine = n => `${n} matassin${n === 1 ? "a" : "e"}`;
   function compra(conta) {
     const N = window.NEGOZIO, box = $("pcCompra");
     if (!N || !box) return;
-    const t = TESSUTI[opz.tessuto], ppm = 1800 * t.c / 14;
-    let messi; try { messi = new Set(JSON.parse(localStorage.getItem(chiaveCarrello()) || "[]")); } catch { messi = new Set(); }
-    const voci = S.fili.map((f, i) => ({ f, q: Math.max(1, Math.ceil(conta[i] / ppm)), id: N.id[f.d] })).filter((v, i) => conta[i] > 0);
-    const tot = voci.reduce((s, v) => s + v.q, 0);
+    const t = TESSUTI[opz.tessuto], ppm = 1800 * t.c / 14, sp = spesa();
+    // la quantità cambiata a mano vale finché il calcolo resta quello (se cambia lo schema si ricomincia dal calcolo)
+    const voci = S.fili.map((f, i) => {
+      const serve = Math.max(1, Math.ceil(conta[i] / ppm)), mia = sp.q[f.d];
+      return { f, serve, q: mia && mia[1] === serve ? mia[0] : serve, id: N.id[f.d], si: !sp.via.includes(f.d) };
+    }).filter((v, i) => conta[i] > 0);
     const tw = Math.ceil(S.w / t.c * 2.54 + 10), th = Math.ceil(S.h / t.c * 2.54 + 10);
-    const testa = document.createElement("p"); testa.className = "pc-compra-testa";
-    testa.innerHTML = `<b>${tot} matassine</b> · circa ${euro(tot * N.prezzo)} da <a href="${N.sito}" target="spazioricamo">${N.nome}</a> (spedizione gratis da ${N.gratisDa} €). Con <b>Aggiungi tutti</b> si apre il loro sito con tutte le matassine già dentro, e paghi lì.`;
-    const colNegozio = voci.filter(v => v.id), senza = voci.length - colNegozio.length;
-    const tutti = document.createElement("div"); tutti.className = "compra-tutti";
-    if (colNegozio.length) {
-      tutti.innerHTML = `<a class="bottone" href="${N.tutti}?products=${colNegozio.map(v => v.id + ":" + v.q).join(",")}" target="spazioricamo">Aggiungi tutti</a>
-        <small>Il carrello riparte da questi fili: tela e ago aggiungili dopo.${senza ? ` ${senza === 1 ? "Un filo non è" : senza + " fili non sono"} nel loro catalogo: cercal${senza === 1 ? "o" : "i"} qui sotto.` : ""}</small>`;
-      tutti.querySelector("a").addEventListener("click", () => {
-        localStorage.setItem(chiaveCarrello(), JSON.stringify(colNegozio.map(v => v.f.d)));
-        setTimeout(() => compra(conta), 300);   // dopo che il link si è aperto
-      });
-    }
+    const crea = (tag, classe) => { const e = document.createElement(tag); if (classe) e.className = classe; return e; };
+    const testa = crea("p", "pc-compra-testa"), tutti = crea("div", "compra-tutti");
+    testa.innerHTML = `Togli la spunta ai fili che hai già. Il tasto apre <a href="${N.sito}" target="spazioricamo">${N.nome}</a> con le matassine nel carrello, e paghi lì (prezzo indicativo, spedizione gratis da ${N.gratisDa} €).`;
+    tutti.innerHTML = `<a class="bottone" target="spazioricamo"></a><small></small>
+      <label class="compra-tutte"><input type="checkbox"><b>Tutte le matassine</b><span></span></label>`;
+    const [vai, nota, tutte] = [tutti.querySelector("a"), tutti.querySelector("small"), tutti.querySelector("input")];
     const righe = voci.map(v => {
-      const r = document.createElement("div"); r.className = "compra-riga" + (messi.has(v.f.d) ? " messo" : "");
-      const url = v.id ? `${N.carrello}?add-to-cart=${v.id}&quantity=${v.q}` : `${N.sito}?s=${encodeURIComponent("DMC " + v.f.d)}&post_type=product`;
-      r.innerHTML = `<span class="campione" style="background:${v.f.h}"></span><span><b>DMC ${v.f.d}</b><small>${v.f.n} · ${v.q} matassin${v.q > 1 ? "e" : "a"}</small></span>
-        <a class="metti" href="${url}" target="spazioricamo">${v.id ? (messi.has(v.f.d) ? "✓ Aggiunto" : "Aggiungi") : "Cercalo"}</a>`;
-      r.querySelector("a").addEventListener("click", e => {
-        if (!v.id) return;
-        messi.add(v.f.d); localStorage.setItem(chiaveCarrello(), JSON.stringify([...messi]));
-        r.classList.add("messo"); e.currentTarget.textContent = "✓ Aggiunto";
-      });
+      const r = crea("div", "compra-riga");
+      r.innerHTML = `<label><input type="checkbox" aria-label="DMC ${v.f.d}"><span class="campione" style="background:${v.f.h}"></span><span><b>DMC ${v.f.d}</b><small>${v.f.n}</small></span></label>
+        ${v.id ? "" : `<a class="metti" href="${N.sito}?s=${encodeURIComponent("DMC " + v.f.d)}&post_type=product" target="spazioricamo">Cercalo</a>`}
+        <span class="quante"><button type="button" aria-label="Una matassina in meno di DMC ${v.f.d}">−</button><b></b><button type="button" aria-label="Una matassina in più di DMC ${v.f.d}">+</button></span>`;
+      const [meno, piu] = r.querySelectorAll(".quante button");
+      const cambia = d => { v.q = Math.min(50, Math.max(1, v.q + d)); if (v.q === v.serve) delete sp.q[v.f.d]; else sp.q[v.f.d] = [v.q, v.serve]; ricordaSpesa(); aggiorna(); };
+      meno.addEventListener("click", () => cambia(-1)); piu.addEventListener("click", () => cambia(1));
+      r.querySelector("input").addEventListener("change", e => spunta([v], e.target.checked));
+      v.aggiorna = () => { r.classList.toggle("no", !v.si); r.querySelector("input").checked = v.si; r.querySelector(".quante b").textContent = v.q; meno.disabled = !v.si || v.q <= 1; piu.disabled = !v.si || v.q >= 50; };
       return r;
     });
-    const altro = document.createElement("div"); altro.className = "compra-altro";
+    const spunta = (quali, si) => {
+      quali.forEach(v => v.si = si);
+      const nomi = new Set(quali.map(v => v.f.d));
+      sp.via = sp.via.filter(d => !nomi.has(d)); if (!si) sp.via.push(...nomi);
+      ricordaSpesa(); aggiorna();
+    };
+    tutte.addEventListener("change", () => spunta(voci, tutte.checked));
+    function aggiorna() {
+      voci.forEach(v => v.aggiorna());
+      const scelte = voci.filter(v => v.si), nel = scelte.filter(v => v.id), senza = scelte.length - nel.length, tot = nel.reduce((s, v) => s + v.q, 0);
+      if (nel.length) vai.href = `${N.tutti}?products=${nel.map(v => v.id + ":" + v.q).join(",")}`; else vai.removeAttribute("href");
+      vai.classList.toggle("spento", !nel.length); vai.setAttribute("aria-disabled", String(!nel.length));
+      vai.textContent = !nel.length ? "Scegli almeno un filo" : `Aggiungi ${matassine(tot)} · ${euro(tot * N.prezzo).replace(" ", "\u00a0")}`;
+      nota.textContent = "Il carrello riparte da questi fili: tela e ago aggiungili dopo." + (senza === 1 ? " Un filo non è nel loro catalogo: cercalo qui sotto." : senza ? ` ${senza} fili non sono nel loro catalogo: cercali qui sotto.` : "");
+      tutte.checked = scelte.length === voci.length; tutte.indeterminate = scelte.length > 0 && scelte.length < voci.length;
+      tutti.querySelector("label span").textContent = `${scelte.length} di ${voci.length} fili`;
+    }
+    aggiorna();
+    const altro = crea("div", "compra-altro");
     altro.innerHTML = `<p><b>Tela ${t.n}</b>: un pezzo di almeno ${tw} × ${th} cm (con 5 cm di margine per lato) · <a href="${N.aida}" target="spazioricamo">vedi le tele</a></p>
       <p><b>Ago da punto croce n. ${AGHI[opz.tessuto]}</b> (punta arrotondata) · <a href="${N.aghi}" target="spazioricamo">vedi gli aghi</a></p>`;
-    const tasti = document.createElement("div"); tasti.className = "riga";
+    const tasti = crea("div", "riga");
     tasti.innerHTML = `<a class="bottone" href="${N.carrello}" target="spazioricamo">Apri il carrello</a>
-      <button type="button" class="chiaro" id="pcCopiaLista">Copia la lista</button>
-      ${messi.size ? `<button type="button" class="chiaro" id="pcRicomincia">Ricomincia</button>` : ""}`;
+      <button type="button" class="chiaro" id="pcCopiaLista">Copia la lista</button>`;
     box.replaceChildren(testa, tutti, ...righe, altro, tasti);
     $("pcCopiaLista").addEventListener("click", async e => {
-      const testo = [`Punto croce «${S.titolo}» — ${S.w} × ${S.h} punti`, ...voci.map(v => `DMC ${v.f.d} (${v.f.n}) × ${v.q} matassin${v.q > 1 ? "e" : "a"}`),
+      const testo = [`Punto croce «${S.titolo}» — ${S.w} × ${S.h} punti`, ...voci.filter(v => v.si).map(v => `DMC ${v.f.d} (${v.f.n}) × ${matassine(v.q)}`),
         `Tela ${t.n}: almeno ${tw} × ${th} cm`, `Ago da punto croce n. ${AGHI[opz.tessuto]}`].join("\n");
       try { await navigator.clipboard.writeText(testo); e.target.textContent = "Copiata ✓"; } catch { prompt("Copia la lista:", testo); }
     });
-    $("pcRicomincia")?.addEventListener("click", () => { localStorage.removeItem(chiaveCarrello()); compra(conta); });
   }
 
   /* ---------- stampa: legenda + griglia divisa in pagine A4 ---------- */
